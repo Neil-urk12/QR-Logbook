@@ -22,6 +22,8 @@ export const users = sqliteTable("users", {
   passwordHash: text("password_hash").notNull(),
   role: text("role", { enum: ["guard", "admin"] }).notNull(),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  failedLoginAttempts: integer("failed_login_attempts").notNull().default(0),
+  lockedUntil: integer("locked_until", { mode: "timestamp" }),
   createdAt: createdAt(),
 });
 
