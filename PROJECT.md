@@ -10,15 +10,14 @@ A QR-code visitor log for the school's main entrance. It replaces the paper log 
 
 ## Status
 
-The project scaffold is done and runs locally. No features are built yet, and nothing is deployed.
+Iteration 1 (QR visitor registration) is built and passes local checks. Staff auth, exit-code check-out, admin pages, and deployment are next.
 
 | Done | Next |
 | --- | --- |
-| pnpm monorepo, Worker serving the SPA and `/api/*` | Iteration 1: QR registration form, entrance code, server-side entry time, starting destinations and settings |
-| D1 schema (8 tables) and first migration | Iteration 2: staff login, session middleware, login rate limit and lockout |
-| Password hashing and its tests | Check-out by exit code, guard active list, admin pages |
-| `/api/health` and a Vue page that calls it | Scheduled jobs: auto-close at closing time, anonymize after 1 year |
-|  | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
+| pnpm monorepo, Worker serving the SPA and `/api/*` | Iteration 2: staff login, session middleware, login rate limit and lockout |
+| D1 schema (8 tables), migrations, starting destinations & `closing_time` | Check-out by exit code, guard active list, admin pages |
+| Password hashing and its tests | Scheduled jobs: auto-close at closing time, anonymize after 1 year |
+| Iteration 1: QR registration form (`/check-in`), entrance code validation, server check-in time, remembered visits | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
 
 ## Stack
 
@@ -33,13 +32,16 @@ The project scaffold is done and runs locally. No features are built yet, and no
 apps/
   backend/
     src/app.ts            Hono app, all routes under /api
-    src/db/schema.ts      Drizzle tables
-    src/lib/password.ts   PBKDF2 hashing
-    drizzle/              generated SQL migrations
-    wrangler.jsonc        Worker, assets and D1 config
+    src/routes/           API route modules (public visitor check-in, etc.)
+    src/db/               Drizzle client & schema
+    src/lib/              password hashing, tokens, validation
+    drizzle/              generated SQL migrations & default seeds
+    scripts/              local D1 gate-code seed helper
+    wrangler.jsonc        Worker, assets, rate limits, and D1 config
   frontend/
     src/router/           routes
     src/views/            pages
+    src/lib/              API client and browser storage helpers
     vite.config.ts        dev proxy: /api -> localhost:8787
 docs/adr/                 architecture decisions
 CONTEXT.md                domain glossary
@@ -51,7 +53,8 @@ Run from the repo root unless noted.
 
 ```sh
 pnpm install
-pnpm --dir apps/backend db:migrate:local   # create the tables in the local D1
+pnpm --dir apps/backend db:migrate:local   # create tables + seed destinations/settings in local D1
+pnpm --dir apps/backend db:seed:local      # create local entrance/exit codes and print local QR URL
 pnpm dev                                   # wrangler dev on :8787 and Vite on :5173
 pnpm test                                  # backend tests (vitest)
 pnpm build                                 # build the frontend
@@ -62,6 +65,7 @@ Backend only (`pnpm --dir apps/backend <script>`):
 - `typecheck`: run `tsc --noEmit`
 - `db:generate`: write a new migration after changing `src/db/schema.ts`
 - `db:migrate:local` / `db:migrate:remote`: apply migrations
+- `db:seed:local`: ensure local active entrance/exit gate codes exist
 - `deploy`: build the frontend and deploy the Worker
 
 ## Before the first deploy

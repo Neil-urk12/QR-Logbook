@@ -20,14 +20,14 @@ Every feature the system must have, taken from the functional requirements (FR-0
 
 ## Visitor registration
 
-- [ ] **FR-01:** Scanning the entrance code opens the registration form in the phone's browser. No app to install.
-- [ ] **FR-02:** The form asks for full name, contact number, purpose, one or more destinations, and an optional person visited. Purpose and destinations come from lists. Choosing Other for either needs a short description.
-- [ ] **FR-03:** Submissions with missing required fields or a bad contact number are rejected, and the visitor is told what to fix.
-- [ ] **FR-04:** The entry time comes from the server clock, not the phone.
-- [ ] **FR-05:** After submitting, the visitor sees their name, destinations and time in. The browser remembers the visit for check-out.
-- [ ] **FR-06:** One phone can register several people. The browser remembers each visit.
-- [ ] **FR-07:** If the browser already remembers an active visit, the form shows it first ("Already checked in since 9:12 AM"), with a button to check it out and register again. Someone else can still register on the same phone.
-- [ ] **FR-08:** The form only accepts submissions that carry the current entrance code, so regenerating the code disables old printed copies.
+- [x] **FR-01:** Scanning the entrance code opens the registration form in the phone's browser. No app to install.
+- [x] **FR-02:** The form asks for full name, contact number, purpose, one or more destinations, and an optional person visited. Purpose and destinations come from lists. Choosing Other for either needs a short description.
+- [x] **FR-03:** Submissions with missing required fields or a bad contact number are rejected, and the visitor is told what to fix.
+- [x] **FR-04:** The entry time comes from the server clock, not the phone.
+- [x] **FR-05:** After submitting, the visitor sees their name, destinations and time in. The browser remembers the visit for check-out.
+- [x] **FR-06:** One phone can register several people. The browser remembers each visit.
+- [x] **FR-07:** If the browser already remembers an active visit, the form shows it first ("Already checked in since 9:12 AM"), with a button to check it out and register again. Someone else can still register on the same phone.
+- [x] **FR-08:** The form only accepts submissions that carry the current entrance code, so regenerating the code disables old printed copies.
 
 ## Manual registration
 

@@ -8,6 +8,13 @@
       "when": 1793488646109,
       "tag": "0000_sleepy_cerise",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795825792612,
+      "tag": "0001_seed_defaults",
+      "breakpoints": true
     }
   ]
 }

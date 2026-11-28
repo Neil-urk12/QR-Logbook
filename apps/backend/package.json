@@ -9,7 +9,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply visitor-logbook --local",
-    "db:migrate:remote": "wrangler d1 migrations apply visitor-logbook --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply visitor-logbook --remote",
+    "db:seed:local": "node scripts/seed-local.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
