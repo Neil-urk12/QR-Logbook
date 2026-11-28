@@ -1,9 +1,12 @@
 import { Hono } from "hono";
+import { authRoutes } from "./routes/auth";
 import { publicVisitsRoutes } from "./routes/public-visits";
+import { adminRoutes, staffRoutes } from "./routes/staff";
+import type { AppEnv } from "./types";
 
 export type Bindings = Env;
 
-const app = new Hono<{ Bindings: Env }>().basePath("/api");
+const app = new Hono<AppEnv>().basePath("/api");
 
 app.onError((error, c) => {
   console.error(
@@ -17,6 +20,9 @@ app.onError((error, c) => {
 });
 
 app.get("/health", (c) => c.json({ status: "ok" }));
+app.route("/auth", authRoutes);
+app.route("/staff", staffRoutes);
+app.route("/admin", adminRoutes);
 app.route("/public", publicVisitsRoutes);
 
 export default app;
