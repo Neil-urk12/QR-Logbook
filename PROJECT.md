@@ -10,14 +10,14 @@ A QR-code visitor log for the school's main entrance. It replaces the paper log 
 
 ## Status
 
-Iteration 1 (QR visitor registration) is built and passes local checks. Staff auth, exit-code check-out, admin pages, and deployment are next.
+Iteration 1 (QR visitor registration) and Iteration 2 (staff login, sessions, rate limiting, and lockout) are built and pass local checks. Exit-code check-out, guard active list, manual entry, and admin pages are next.
 
 | Done | Next |
 | --- | --- |
-| pnpm monorepo, Worker serving the SPA and `/api/*` | Iteration 2: staff login, session middleware, login rate limit and lockout |
-| D1 schema (8 tables), migrations, starting destinations & `closing_time` | Check-out by exit code, guard active list, admin pages |
-| Password hashing and its tests | Scheduled jobs: auto-close at closing time, anonymize after 1 year |
-| Iteration 1: QR registration form (`/check-in`), entrance code validation, server check-in time, remembered visits | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
+| pnpm monorepo, Worker serving the SPA and `/api/*` | Check-out by exit code, guard active list, manual registration |
+| D1 schema (8 tables), migrations, starting destinations & `closing_time` | Logbook search, dashboard stats, admin pages & CSV/PDF reports |
+| Iteration 1: QR registration form (`/check-in`), entrance code validation, server check-in time, remembered visits | Scheduled jobs: auto-close at closing time, anonymize after 1 year |
+| Iteration 2: staff login (`/login`), HTTP-only sessions with inactivity timeout, rate limit & lockout, `/staff` guard | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
 
 ## Stack
 
@@ -32,14 +32,16 @@ Iteration 1 (QR visitor registration) is built and passes local checks. Staff au
 apps/
   backend/
     src/app.ts            Hono app, all routes under /api
-    src/routes/           API route modules (public visitor check-in, etc.)
+    src/middleware/       session auth and role guards
+    src/routes/           API route modules (auth, staff/admin, public check-in)
     src/db/               Drizzle client & schema
     src/lib/              password hashing, tokens, validation
     drizzle/              generated SQL migrations & default seeds
-    scripts/              local D1 gate-code seed helper
+    scripts/              local D1 seed and staff account creation helpers
     wrangler.jsonc        Worker, assets, rate limits, and D1 config
   frontend/
-    src/router/           routes
+    src/router/           routes and auth guards
+    src/stores/           Pinia stores (staff auth session)
     src/views/            pages
     src/lib/              API client and browser storage helpers
     vite.config.ts        dev proxy: /api -> localhost:8787
@@ -54,7 +56,7 @@ Run from the repo root unless noted.
 ```sh
 pnpm install
 pnpm --dir apps/backend db:migrate:local   # create tables + seed destinations/settings in local D1
-pnpm --dir apps/backend db:seed:local      # create local entrance/exit codes and print local QR URL
+pnpm --dir apps/backend db:seed:local      # create local gate codes + dev admin/guard accounts
 pnpm dev                                   # wrangler dev on :8787 and Vite on :5173
 pnpm test                                  # backend tests (vitest)
 pnpm build                                 # build the frontend
@@ -65,7 +67,8 @@ Backend only (`pnpm --dir apps/backend <script>`):
 - `typecheck`: run `tsc --noEmit`
 - `db:generate`: write a new migration after changing `src/db/schema.ts`
 - `db:migrate:local` / `db:migrate:remote`: apply migrations
-- `db:seed:local`: ensure local active entrance/exit gate codes exist
+- `db:seed:local`: ensure local active gate codes and dev staff accounts exist
+- `staff:create`: create a guard or admin account (`--local` or `--remote`)
 - `deploy`: build the frontend and deploy the Worker
 
 ## Before the first deploy
@@ -74,6 +77,7 @@ Backend only (`pnpm --dir apps/backend <script>`):
 2. Create the database: `pnpm --dir apps/backend exec wrangler d1 create visitor-logbook`.
 3. Put its `database_id` in `apps/backend/wrangler.jsonc` in place of the all-zeros placeholder.
 4. Apply the migrations with `db:migrate:remote`, then run `deploy`.
+5. Create the initial admin account: `pnpm --dir apps/backend staff:create -- --remote --username admin --name "School Administrator" --role admin`.
 
 ## Conventions
 

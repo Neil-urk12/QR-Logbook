@@ -57,7 +57,7 @@ Every feature the system must have, taken from the functional requirements (FR-0
 
 ## Administration
 
-- [ ] **FR-23:** Guards and admins sign in with their own username and password. Every guard and admin page needs a signed-in account.
+- [x] **FR-23:** Guards and admins sign in with their own username and password. Every guard and admin page needs a signed-in account.
 - [ ] **FR-24:** Admins can create accounts, deactivate them and change their role.
 - [ ] **FR-25:** Admins can add, rename and deactivate destinations.
 - [ ] **FR-26:** Admins can set the closing time.
