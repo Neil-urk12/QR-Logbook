@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 
 const apiStatus = ref<'checking' | 'online' | 'offline'>('checking')
 
@@ -43,6 +44,10 @@ onMounted(async () => {
         <span v-else-if="apiStatus === 'online'">Entrance log service ready</span>
         <span v-else>Entrance log service unavailable — use the paper logbook with the guard</span>
       </p>
+
+      <div class="staff-link-row">
+        <RouterLink to="/login" class="staff-link">Staff sign in</RouterLink>
+      </div>
     </section>
   </main>
 </template>
@@ -134,5 +139,23 @@ h1 {
 
 .service-note[data-state='offline'] .dot {
   background: var(--status-error);
+}
+
+.staff-link-row {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  text-align: right;
+}
+
+.staff-link {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.staff-link:hover {
+  text-decoration: underline;
 }
 </style>
