@@ -9,22 +9,22 @@ import {
   visits,
   type Database,
 } from "../db";
-import { generateToken, OTHER_DESTINATION_NAME, PURPOSE_LABELS } from "../lib/tokens";
+import {
+  generateToken,
+  nowTimestamp,
+  OTHER_DESTINATION_NAME,
+  PURPOSE_LABELS,
+} from "../lib/tokens";
 import {
   checkInSchema,
   extractFieldErrors,
   rememberedCheckoutSchema,
   rememberedVisitsSchema,
 } from "../lib/visit-validation";
-
-type AppEnv = { Bindings: Env };
+import type { AppEnv } from "../types";
 
 function isOtherDestination(name: string): boolean {
   return name.trim().toLowerCase() === OTHER_DESTINATION_NAME.toLowerCase();
-}
-
-function serverTimestamp(): Date {
-  return new Date(Math.floor(Date.now() / 1000) * 1000);
 }
 
 async function checkRateLimit(c: Context<AppEnv>, action: string) {
@@ -262,7 +262,7 @@ publicVisitsRoutes.post("/visits", async (c) => {
     );
   }
 
-  const checkedInAt = serverTimestamp();
+  const checkedInAt = nowTimestamp();
   const checkoutToken = generateToken(32);
 
   const [created] = await db
@@ -364,7 +364,7 @@ publicVisitsRoutes.post("/remembered-visits/checkout", async (c) => {
     return c.json({ error: "This visit has already checked out." }, 409);
   }
 
-  const checkedOutAt = serverTimestamp();
+  const checkedOutAt = nowTimestamp();
   if (checkedOutAt.getTime() < visit.checkedInAt.getTime()) {
     return c.json({ error: "Check-out time cannot be earlier than check-in time." }, 409);
   }

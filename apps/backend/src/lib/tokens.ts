@@ -25,3 +25,8 @@ export function generateToken(byteLength = 32): string {
   crypto.getRandomValues(bytes);
   return toBase64Url(bytes);
 }
+
+/** Current server time truncated to whole seconds to match SQLite unixepoch() columns. */
+export function nowTimestamp(): Date {
+  return new Date(Math.floor(Date.now() / 1000) * 1000);
+}
