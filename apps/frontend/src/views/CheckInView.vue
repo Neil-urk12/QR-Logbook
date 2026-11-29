@@ -18,6 +18,7 @@ import {
   rememberCheckoutToken,
   syncRememberedTokens,
 } from '@/lib/remembered-visits'
+import { formatDate, formatDestinations, formatTime, isValidPhone } from '@/lib/visit-format'
 
 const route = useRoute()
 
@@ -76,33 +77,6 @@ function resetForm() {
   clearErrors()
 }
 
-function formatTime(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date)
-}
-
-function formatDate(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(date)
-}
-
-function formatDestinations(
-  items: Array<{ name: string; otherText: string | null }>,
-): string {
-  return items
-    .map((item) => (item.otherText ? `${item.name} (${item.otherText})` : item.name))
-    .join(', ')
-}
-
 async function refreshRememberedVisits(code: string) {
   const tokens = getRememberedTokens()
   if (tokens.length === 0) {
@@ -157,13 +131,6 @@ async function loadEntrance() {
 }
 
 watch(entranceCode, loadEntrance, { immediate: true })
-
-function isValidPhone(value: string): boolean {
-  const trimmed = value.trim()
-  if (!/^\+?[\d\s()-]+$/.test(trimmed)) return false
-  const digits = trimmed.replace(/\D/g, '')
-  return digits.length >= 7 && digits.length <= 15
-}
 
 function validateClient(): boolean {
   clearErrors()

@@ -23,37 +23,82 @@ export const destinationSelectionSchema = z.object({
   otherText: optionalTrimmed(120, "Other destination description"),
 });
 
+const baseVisitFields = {
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Enter the visitor's full name.")
+    .max(120, "Full name must be at most 120 characters."),
+  purpose: z.enum(purposes, "Select a purpose for the visit."),
+  purposeOther: optionalTrimmed(120, "Other purpose description"),
+  destinations: z
+    .array(destinationSelectionSchema)
+    .min(1, "Select at least one destination.")
+    .max(20, "Too many destinations selected.")
+    .refine(
+      (items) => new Set(items.map((item) => item.destinationId)).size === items.length,
+      "Duplicate destinations are not allowed.",
+    ),
+  personVisited: optionalTrimmed(120, "Person visited"),
+};
+
+function validateOtherPurpose(
+  data: { purpose: (typeof purposes)[number]; purposeOther?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (data.purpose === "other" && (!data.purposeOther || data.purposeOther.length < 2)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["purposeOther"],
+      message: "Describe the purpose of the visit.",
+    });
+  }
+}
+
 export const checkInSchema = z
   .object({
     entranceCode: z.string().trim().min(1, "Entrance code is required."),
-    fullName: z
-      .string()
-      .trim()
-      .min(2, "Enter the visitor's full name.")
-      .max(120, "Full name must be at most 120 characters."),
     contactNumber: z
       .string()
       .trim()
       .min(1, "Enter a contact number.")
       .refine(isValidContactNumber, "Enter a valid contact number (7 to 15 digits)."),
-    purpose: z.enum(purposes, "Select a purpose for the visit."),
-    purposeOther: optionalTrimmed(120, "Other purpose description"),
-    destinations: z
-      .array(destinationSelectionSchema)
-      .min(1, "Select at least one destination.")
-      .max(20, "Too many destinations selected.")
-      .refine(
-        (items) => new Set(items.map((item) => item.destinationId)).size === items.length,
-        "Duplicate destinations are not allowed.",
-      ),
-    personVisited: optionalTrimmed(120, "Person visited"),
+    ...baseVisitFields,
+  })
+  .superRefine(validateOtherPurpose);
+
+export const manualCheckInSchema = z
+  .object({
+    isChild: z.boolean().optional().default(false),
+    accompaniedByVisitId: z.number().int().positive("Select an active guardian visit.").optional(),
+    contactNumber: z.string().trim().optional(),
+    ...baseVisitFields,
   })
   .superRefine((data, ctx) => {
-    if (data.purpose === "other" && (!data.purposeOther || data.purposeOther.length < 2)) {
+    validateOtherPurpose(data, ctx);
+    if (data.isChild) {
+      if (!data.accompaniedByVisitId) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["accompaniedByVisitId"],
+          message: "Select the guardian's active visit.",
+        });
+      }
+      return;
+    }
+
+    const contact = data.contactNumber?.trim() ?? "";
+    if (!contact) {
       ctx.addIssue({
         code: "custom",
-        path: ["purposeOther"],
-        message: "Describe the purpose of the visit.",
+        path: ["contactNumber"],
+        message: "Enter a contact number.",
+      });
+    } else if (!isValidContactNumber(contact)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["contactNumber"],
+        message: "Enter a valid contact number (7 to 15 digits).",
       });
     }
   });
@@ -66,6 +111,19 @@ export const rememberedVisitsSchema = z.object({
 export const rememberedCheckoutSchema = z.object({
   entranceCode: z.string().trim().min(1, "Entrance code is required."),
   checkoutToken: z.string().trim().min(1, "Check-out token is required."),
+});
+
+export const exitPreviewSchema = z.object({
+  exitCode: z.string().trim().min(1, "Exit code is required."),
+  checkoutTokens: z.array(z.string().trim().min(1)).max(50),
+});
+
+export const exitCheckoutSchema = z.object({
+  exitCode: z.string().trim().min(1, "Exit code is required."),
+  checkoutTokens: z
+    .array(z.string().trim().min(1))
+    .min(1, "Select at least one visit to check out.")
+    .max(50),
 });
 
 export function extractFieldErrors(error: z.ZodError): Record<string, string> {
