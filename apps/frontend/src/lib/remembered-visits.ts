@@ -37,6 +37,11 @@ export function forgetCheckoutToken(token: string) {
   writeTokens(readTokens().filter((existing) => existing !== token))
 }
 
+export function forgetCheckoutTokens(tokens: string[]) {
+  const toRemove = new Set(tokens)
+  writeTokens(readTokens().filter((existing) => !toRemove.has(existing)))
+}
+
 export function syncRememberedTokens(activeTokens: string[]) {
   const activeSet = new Set(activeTokens)
   writeTokens(readTokens().filter((token) => activeSet.has(token)))

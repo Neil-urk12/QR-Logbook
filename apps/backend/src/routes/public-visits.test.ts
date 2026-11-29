@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import app from "../app";
 import { createDb, destinations, gateCodes, visitDestinations, visits } from "../db";
-import { createTestD1Context, seedEntranceCode, type TestContext } from "../test/d1-harness";
+import { createTestD1Context, seedEntranceCode, seedGateCode, type TestContext } from "../test/d1-harness";
 
 describe("public visitor registration API", () => {
   let ctx: TestContext;
@@ -324,5 +324,125 @@ describe("public visitor registration API", () => {
 
     expect(res.status).toBe(429);
     expect(res.body.code).toBe("RATE_LIMITED");
+  });
+
+  it("validates exit codes, previews remembered active visits, and checks out selected visits with children (FR-12 to FR-16)", async () => {
+    const activeExitCode = "test-exit-active";
+    await seedGateCode(ctx.env, "exit", activeExitCode, true);
+    await seedGateCode(ctx.env, "exit", "old-exit-code", false);
+
+    const invalidPreview = await requestJson<{ code: string }>("/api/public/exit/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ exitCode: "old-exit-code", checkoutTokens: [] }),
+    });
+    expect(invalidPreview.status).toBe(404);
+    expect(invalidPreview.body.code).toBe("INVALID_EXIT_CODE");
+
+    const db = createDb(ctx.env.DB);
+    const [registrar] = await db
+      .select()
+      .from(destinations)
+      .where(eq(destinations.name, "Registrar"));
+
+    const visit1 = await requestJson<{ visit: { id: number; checkoutToken: string } }>(
+      "/api/public/visits",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entranceCode: activeEntranceCode,
+          fullName: "Parent One",
+          contactNumber: "09171002000",
+          purpose: "payment",
+          destinations: [{ destinationId: registrar!.id }],
+        }),
+      },
+    );
+    const visit2 = await requestJson<{ visit: { id: number; checkoutToken: string } }>(
+      "/api/public/visits",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          entranceCode: activeEntranceCode,
+          fullName: "Companion Two",
+          contactNumber: "09171002001",
+          purpose: "payment",
+          destinations: [{ destinationId: registrar!.id }],
+        }),
+      },
+    );
+
+    const [child] = await db
+      .insert(visits)
+      .values({
+        checkoutToken: "child-exit-test",
+        fullName: "Child One",
+        contactNumber: "09171002000",
+        purpose: "payment",
+        accompaniedByVisitId: visit1.body.visit.id,
+        entryMethod: "manual",
+      })
+      .returning();
+
+    const preview = await requestJson<{
+      activeVisits: Array<{ checkoutToken: string; fullName: string }>;
+    }>("/api/public/exit/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        exitCode: activeExitCode,
+        checkoutTokens: [visit1.body.visit.checkoutToken, visit2.body.visit.checkoutToken],
+      }),
+    });
+    expect(preview.status).toBe(200);
+    expect(preview.body.activeVisits).toHaveLength(2);
+
+    // Confirm check-out for visit1 only -> leaves visit2 active, closes visit1 + child.
+    const checkout = await requestJson<{
+      checkedOutTokens: string[];
+      checkedOutChildCount: number;
+    }>("/api/public/exit/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        exitCode: activeExitCode,
+        checkoutTokens: [visit1.body.visit.checkoutToken],
+      }),
+    });
+    expect(checkout.status).toBe(200);
+    expect(checkout.body.checkedOutTokens).toEqual([visit1.body.visit.checkoutToken]);
+    expect(checkout.body.checkedOutChildCount).toBe(1);
+
+    const [closedChild] = await db.select().from(visits).where(eq(visits.id, child!.id));
+    expect(closedChild?.checkedOutAt).not.toBeNull();
+
+    // Re-checking out visit1 is rejected (FR-16).
+    const doubleCheckout = await requestJson<{ code: string }>("/api/public/exit/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        exitCode: activeExitCode,
+        checkoutTokens: [visit1.body.visit.checkoutToken],
+      }),
+    });
+    expect(doubleCheckout.status).toBe(409);
+    expect(doubleCheckout.body.code).toBe("ALREADY_CHECKED_OUT");
+
+    // Preview still shows visit2 as active.
+    const remainingPreview = await requestJson<{
+      activeVisits: Array<{ checkoutToken: string }>;
+    }>("/api/public/exit/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        exitCode: activeExitCode,
+        checkoutTokens: [visit1.body.visit.checkoutToken, visit2.body.visit.checkoutToken],
+      }),
+    });
+    expect(remainingPreview.body.activeVisits.map((v) => v.checkoutToken)).toEqual([
+      visit2.body.visit.checkoutToken,
+    ]);
   });
 });

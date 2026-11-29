@@ -96,3 +96,36 @@ export function checkOutRememberedVisit(
     },
   )
 }
+
+export interface ExitCheckoutResult {
+  checkedOutAt: string
+  checkedOutTokens: string[]
+  checkedOutVisitors: Array<{ checkoutToken: string; fullName: string }>
+  checkedOutChildCount: number
+}
+
+export async function fetchExitPreview(
+  exitCode: string,
+  checkoutTokens: string[],
+): Promise<RememberedActiveVisit[]> {
+  const data = await requestJson<{ activeVisits: RememberedActiveVisit[] }>(
+    '/api/public/exit/preview',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exitCode, checkoutTokens }),
+    },
+  )
+  return data.activeVisits
+}
+
+export function confirmExitCheckout(
+  exitCode: string,
+  checkoutTokens: string[],
+): Promise<ExitCheckoutResult> {
+  return requestJson<ExitCheckoutResult>('/api/public/exit/checkout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ exitCode, checkoutTokens }),
+  })
+}

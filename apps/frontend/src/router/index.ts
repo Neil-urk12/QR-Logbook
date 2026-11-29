@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import CheckInView from '@/views/CheckInView.vue'
+import CheckOutView from '@/views/CheckOutView.vue'
 import HomeView from '@/views/HomeView.vue'
 import LoginView from '@/views/LoginView.vue'
 import StaffDashboardView from '@/views/StaffDashboardView.vue'
@@ -16,12 +17,20 @@ const router = createRouter({
         if (typeof to.query.code === 'string' && to.query.code.trim().length > 0) {
           return { name: 'check-in', query: { code: to.query.code.trim() } }
         }
+        if (typeof to.query.exit === 'string' && to.query.exit.trim().length > 0) {
+          return { name: 'check-out', query: { code: to.query.exit.trim() } }
+        }
       },
     },
     {
       path: '/check-in',
       name: 'check-in',
       component: CheckInView,
+    },
+    {
+      path: '/check-out',
+      name: 'check-out',
+      component: CheckOutView,
     },
     {
       path: '/login',

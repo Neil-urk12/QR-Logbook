@@ -75,7 +75,8 @@ try {
 
   console.log(`Entrance code (${entrance.created ? "created" : "existing"}): ${entrance.token}`);
   console.log(`Exit code     (${exit.created ? "created" : "existing"}): ${exit.token}`);
-  console.log(`Local QR URL: http://localhost:5173/check-in?code=${entrance.token}`);
+  console.log(`Local Entrance QR URL: http://localhost:5173/check-in?code=${entrance.token}`);
+  console.log(`Local Exit QR URL:     http://localhost:5173/check-out?code=${exit.token}`);
 
   for (const account of [admin, guard]) {
     if (account.created) {

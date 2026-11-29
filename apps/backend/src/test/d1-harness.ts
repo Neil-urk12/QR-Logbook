@@ -31,3 +31,17 @@ export async function seedEntranceCode(env: Env, token: string, isActive = true)
     isActive,
   });
 }
+
+export async function seedGateCode(
+  env: Env,
+  kind: "entrance" | "exit",
+  token: string,
+  isActive = true,
+) {
+  const db = createDb(env.DB);
+  await db.insert(gateCodes).values({
+    kind,
+    token,
+    isActive,
+  });
+}
