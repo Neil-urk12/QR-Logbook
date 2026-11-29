@@ -36,7 +36,9 @@ export function clearSessionCookie(c: Context<AppEnv>) {
 
 export async function resolveSession(
   c: Context<AppEnv>,
+  options: { refresh?: boolean } = {},
 ): Promise<{ sessionId: string; user: AuthUser } | null> {
+  const { refresh = true } = options;
   const sessionId = getCookie(c, SESSION_COOKIE_NAME);
   if (!sessionId) return null;
 
@@ -69,7 +71,10 @@ export async function resolveSession(
   }
 
   const nextExpiresAt = new Date(now.getTime() + SESSION_INACTIVITY_SECONDS * 1000);
-  if (nextExpiresAt.getTime() - row.expiresAt.getTime() >= SESSION_REFRESH_THRESHOLD_SECONDS * 1000) {
+  if (
+    refresh &&
+    nextExpiresAt.getTime() - row.expiresAt.getTime() >= SESSION_REFRESH_THRESHOLD_SECONDS * 1000
+  ) {
     await db
       .update(sessions)
       .set({ expiresAt: nextExpiresAt })
@@ -117,7 +122,9 @@ export const requireSameOrigin: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 
 export const requireAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const resolved = await resolveSession(c);
+  // Background polling checks auth without extending inactivity timeout.
+  const isPoll = c.req.method === "GET" && c.req.header("X-Poll") === "1";
+  const resolved = await resolveSession(c, { refresh: !isPoll });
   if (!resolved) {
     return c.json({ code: "UNAUTHENTICATED", error: "Sign in required." }, 401);
   }
