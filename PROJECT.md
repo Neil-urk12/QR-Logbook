@@ -10,14 +10,14 @@ A QR-code visitor log for the school's main entrance. It replaces the paper log 
 
 ## Status
 
-Iteration 1 (QR visitor registration) and Iteration 2 (staff login, sessions, rate limiting, and lockout) are built and pass local checks. Exit-code check-out, guard active list, manual entry, and admin pages are next.
+Iteration 1 (QR check-in), Iteration 2 (staff auth & sessions), and Iteration 3 (exit-code check-out, live active visitors, manual & child registration) are built and pass local checks. Logbook search, dashboard stats, admin tools, and scheduled jobs are next.
 
 | Done | Next |
 | --- | --- |
-| pnpm monorepo, Worker serving the SPA and `/api/*` | Check-out by exit code, guard active list, manual registration |
-| D1 schema (8 tables), migrations, starting destinations & `closing_time` | Logbook search, dashboard stats, admin pages & CSV/PDF reports |
-| Iteration 1: QR registration form (`/check-in`), entrance code validation, server check-in time, remembered visits | Scheduled jobs: auto-close at closing time, anonymize after 1 year |
-| Iteration 2: staff login (`/login`), HTTP-only sessions with inactivity timeout, rate limit & lockout, `/staff` guard | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
+| pnpm monorepo, Worker serving the SPA and `/api/*` | Logbook search & visit details, dashboard summary stats (FR-19 to FR-21) |
+| D1 schema (8 tables), migrations, starting destinations & `closing_time` | Admin tools: accounts, destinations, closing time, gate codes, audit log, CSV/PDF reports (FR-22, FR-24 to FR-28) |
+| Iteration 1 & 2: QR registration (`/check-in`), staff login (`/login`), sessions, rate limit & lockout | Scheduled jobs: auto-close at closing time, anonymize after 1 year (FR-17, FR-29) |
+| Iteration 3: exit check-out (`/check-out`), guard live active list, manual & child check-in (`/staff`) | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
 
 ## Stack
 

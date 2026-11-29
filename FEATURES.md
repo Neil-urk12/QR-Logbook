@@ -31,22 +31,22 @@ Every feature the system must have, taken from the functional requirements (FR-0
 
 ## Manual registration
 
-- [ ] **FR-09:** Guards can register a visitor from the dashboard with the same fields.
-- [ ] **FR-10:** To register a child, the guard picks the guardian's active visit from a list. The child's visit is linked to it and uses the guardian's contact number.
-- [ ] **FR-11:** Each visit records whether it came from the QR form or manual entry, and which guard entered it.
+- [x] **FR-09:** Guards can register a visitor from the dashboard with the same fields.
+- [x] **FR-10:** To register a child, the guard picks the guardian's active visit from a list. The child's visit is linked to it and uses the guardian's contact number.
+- [x] **FR-11:** Each visit records whether it came from the QR form or manual entry, and which guard entered it.
 
 ## Check-out
 
-- [ ] **FR-12:** Scanning the exit code lists the active visits this browser remembers, all ticked. The visitor confirms to check them out.
-- [ ] **FR-13:** Checking out a visit also checks out every child visit linked to it.
-- [ ] **FR-14:** If the browser remembers no active visit, the page tells the visitor to see the guard. Public pages never search visits by name.
-- [ ] **FR-15:** Guards can check out any active visit from the active visitor list.
-- [ ] **FR-16:** A visit can't be checked out twice, and the exit time can't be earlier than the entry time.
+- [x] **FR-12:** Scanning the exit code lists the active visits this browser remembers, all ticked. The visitor confirms to check them out.
+- [x] **FR-13:** Checking out a visit also checks out every child visit linked to it.
+- [x] **FR-14:** If the browser remembers no active visit, the page tells the visitor to see the guard. Public pages never search visits by name.
+- [x] **FR-15:** Guards can check out any active visit from the active visitor list.
+- [x] **FR-16:** A visit can't be checked out twice, and the exit time can't be earlier than the entry time.
 - [ ] **FR-17:** At closing time, every visit still active is checked out with the closing time as its exit time, and marked auto-closed.
 
 ## Monitoring and logbook
 
-- [ ] **FR-18:** Guards see a live list of active visits: name, purpose, destinations, time in and, for a child, the guardian.
+- [x] **FR-18:** Guards see a live list of active visits: name, purpose, destinations, time in and, for a child, the guardian.
 - [ ] **FR-19:** Guards can search the logbook by name and filter by date range, purpose, destination, person visited, and whether the visit was auto-closed.
 - [ ] **FR-20:** Guards can open a visit to see all its details, including who registered it, who checked it out, and any linked children.
 
