@@ -47,12 +47,12 @@ Every feature the system must have, taken from the functional requirements (FR-0
 ## Monitoring and logbook
 
 - [x] **FR-18:** Guards see a live list of active visits: name, purpose, destinations, time in and, for a child, the guardian.
-- [ ] **FR-19:** Guards can search the logbook by name and filter by date range, purpose, destination, person visited, and whether the visit was auto-closed.
-- [ ] **FR-20:** Guards can open a visit to see all its details, including who registered it, who checked it out, and any linked children.
+- [x] **FR-19:** Guards can search the logbook by name and filter by date range, purpose, destination, person visited, and whether the visit was auto-closed.
+- [x] **FR-20:** Guards can open a visit to see all its details, including who registered it, who checked it out, and any linked children.
 
 ## Dashboard and reports
 
-- [ ] **FR-21:** The dashboard shows today's visit count, current active visitors, recent visits, and visits per destination and per purpose.
+- [x] **FR-21:** The dashboard shows today's visit count, current active visitors, recent visits, and visits per destination and per purpose.
 - [ ] **FR-22:** Admins can generate a report for a date range and filters, view it on screen, and export it as CSV or PDF.
 
 ## Administration
