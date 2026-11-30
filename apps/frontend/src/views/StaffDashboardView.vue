@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import DashboardSummaryPanel from '@/components/staff/DashboardSummaryPanel.vue'
+import LogbookPanel from '@/components/staff/LogbookPanel.vue'
+import VisitDetailModal from '@/components/staff/VisitDetailModal.vue'
 import { ApiError } from '@/lib/api-client'
 import { verifyStaffSession } from '@/lib/auth-api'
 import type { DestinationOption, PurposeOption } from '@/lib/public-api'
@@ -36,6 +39,8 @@ const optionsError = ref('')
 const actionNotice = ref('')
 const manualError = ref('')
 const checkingOutVisitId = ref<number | null>(null)
+const activeTab = ref<'gate' | 'dashboard' | 'logbook'>('gate')
+const selectedVisitId = ref<number | null>(null)
 
 const isSubmittingManual = ref(false)
 const manualForm = reactive({
@@ -439,7 +444,34 @@ async function handleGuardCheckout(visit: ActiveVisit) {
         {{ actionNotice }}
       </div>
 
-      <div v-if="sessionVerified" class="workspace-grid">
+      <nav v-if="sessionVerified" class="workspace-tabs" aria-label="Staff views">
+        <button
+          type="button"
+          class="tab-btn"
+          :class="{ active: activeTab === 'gate' }"
+          @click="activeTab = 'gate'"
+        >
+          Gate desk
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          :class="{ active: activeTab === 'dashboard' }"
+          @click="activeTab = 'dashboard'"
+        >
+          Dashboard
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          :class="{ active: activeTab === 'logbook' }"
+          @click="activeTab = 'logbook'"
+        >
+          Logbook
+        </button>
+      </nav>
+
+      <div v-if="sessionVerified && activeTab === 'gate'" class="workspace-grid">
         <section class="panel active-panel" aria-label="Active visitors">
           <div class="panel-header">
             <div class="panel-title-row">
@@ -518,19 +550,28 @@ async function handleGuardCheckout(visit: ActiveVisit) {
                 </dl>
               </div>
 
-              <button
-                type="button"
-                class="btn-checkout"
-                :disabled="checkingOutVisitId === visit.id"
-                @click="handleGuardCheckout(visit)"
-              >
-                <template v-if="checkingOutVisitId === visit.id">Checking out…</template>
-                <template v-else-if="visit.childCount > 0">
-                  Check out (+{{ visit.childCount }}
-                  {{ visit.childCount === 1 ? 'child' : 'children' }})
-                </template>
-                <template v-else>Check out</template>
-              </button>
+              <div class="visit-actions">
+                <button
+                  type="button"
+                  class="btn-ghost"
+                  @click="selectedVisitId = visit.id"
+                >
+                  Details
+                </button>
+                <button
+                  type="button"
+                  class="btn-checkout"
+                  :disabled="checkingOutVisitId === visit.id"
+                  @click="handleGuardCheckout(visit)"
+                >
+                  <template v-if="checkingOutVisitId === visit.id">Checking out…</template>
+                  <template v-else-if="visit.childCount > 0">
+                    Check out (+{{ visit.childCount }}
+                    {{ visit.childCount === 1 ? 'child' : 'children' }})
+                  </template>
+                  <template v-else>Check out</template>
+                </button>
+              </div>
             </li>
           </ul>
         </section>
@@ -742,9 +783,31 @@ async function handleGuardCheckout(visit: ActiveVisit) {
         </section>
       </div>
 
+      <DashboardSummaryPanel
+        v-else-if="sessionVerified && activeTab === 'dashboard'"
+        @open-visit="selectedVisitId = $event"
+        @go-to-active="activeTab = 'gate'"
+        @session-expired="handleExpiredSession"
+      />
+
+      <LogbookPanel
+        v-else-if="sessionVerified && activeTab === 'logbook'"
+        :purposes="purposes"
+        :destinations="destinations"
+        @open-visit="selectedVisitId = $event"
+        @session-expired="handleExpiredSession"
+      />
+
+      <VisitDetailModal
+        :visit-id="selectedVisitId"
+        @close="selectedVisitId = null"
+        @select-visit="selectedVisitId = $event"
+        @session-expired="handleExpiredSession"
+      />
+
       <p v-if="sessionVerified && auth.user?.role === 'admin'" class="admin-note">
-        <strong>Upcoming administrator tools:</strong> Logbook search &amp; reports, accounts,
-        destinations, closing time, and entrance/exit code management.
+        <strong>Upcoming administrator tools:</strong> Reports (CSV/PDF), accounts, destinations,
+        closing time, visit edit/delete audit log, and entrance/exit code management.
       </p>
     </main>
   </div>
@@ -1284,5 +1347,36 @@ select[aria-invalid='true'] {
   margin: 0;
   font-size: 0.86rem;
   color: var(--ink-muted);
+}
+
+.workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tab-btn {
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: #ffffff;
+}
+
+.visit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 </style>

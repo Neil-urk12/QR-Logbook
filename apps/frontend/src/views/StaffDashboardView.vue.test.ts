@@ -335,4 +335,236 @@ describe('StaffDashboardView', () => {
     expect(payload.destinations).toEqual([{ destinationId: 1 }])
     wrapper.unmount()
   })
+
+  it('switches to Dashboard and Logbook tabs and opens VisitDetailModal with full provenance', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ user: guardUser }))
+      .mockResolvedValueOnce(jsonResponse(sampleOptions))
+      .mockResolvedValueOnce(jsonResponse({ visits: sampleActiveVisits }))
+      // Dashboard summary
+      .mockResolvedValueOnce(
+        jsonResponse({
+          todayCount: 4,
+          activeCount: 2,
+          byDestination: [{ destinationId: 1, name: 'Cashier', count: 3 }],
+          byPurpose: [{ purpose: 'payment', label: 'Payment', count: 4 }],
+          recentVisits: [
+            {
+              id: 10,
+              fullName: 'Elena Cruz',
+              isAnonymized: false,
+              purpose: 'payment',
+              purposeLabel: 'Payment',
+              purposeOther: null,
+              destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+              entryMethod: 'manual',
+              checkedInAt: '2026-11-28T01:12:00.000Z',
+              checkedOutAt: null,
+              autoClosed: false,
+              accompaniedByVisitId: null,
+              guardianName: null,
+            },
+          ],
+        }),
+      )
+      // Logbook initial load
+      .mockResolvedValueOnce(
+        jsonResponse({
+          total: 1,
+          page: 1,
+          pageSize: 25,
+          visits: [
+            {
+              id: 10,
+              fullName: 'Elena Cruz',
+              isAnonymized: false,
+              contactNumber: '09171234567',
+              purpose: 'payment',
+              purposeLabel: 'Payment',
+              purposeOther: null,
+              destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+              personVisited: 'Cashier Clerk',
+              entryMethod: 'manual',
+              checkedInAt: '2026-11-28T01:12:00.000Z',
+              checkedOutAt: '2026-11-28T01:40:00.000Z',
+              autoClosed: false,
+              accompaniedByVisitId: null,
+              guardianName: null,
+            },
+          ],
+        }),
+      )
+      // Visit details modal
+      .mockResolvedValueOnce(
+        jsonResponse({
+          visit: {
+            id: 10,
+            fullName: 'Elena Cruz',
+            isAnonymized: false,
+            contactNumber: '09171234567',
+            purpose: 'payment',
+            purposeLabel: 'Payment',
+            purposeOther: null,
+            destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+            personVisited: 'Cashier Clerk',
+            entryMethod: 'manual',
+            registeredBy: { id: 1, fullName: 'Main Gate Guard', username: 'guard1' },
+            checkedInAt: '2026-11-28T01:12:00.000Z',
+            checkedOutAt: '2026-11-28T01:40:00.000Z',
+            checkedOutBy: { id: 1, fullName: 'Main Gate Guard', username: 'guard1' },
+            autoClosed: false,
+            anonymizedAt: null,
+            guardian: null,
+            children: [
+              {
+                id: 11,
+                fullName: 'Nico Cruz',
+                isAnonymized: false,
+                purpose: 'payment',
+                purposeLabel: 'Payment',
+                purposeOther: null,
+                destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+                checkedInAt: '2026-11-28T01:15:00.000Z',
+                checkedOutAt: '2026-11-28T01:40:00.000Z',
+                autoClosed: false,
+              },
+            ],
+          },
+        }),
+      )
+
+    const { wrapper } = await mountDashboard()
+
+    const tabs = wrapper.findAll('.tab-btn')
+    expect(tabs).toHaveLength(3)
+
+    // Switch to Dashboard tab.
+    await tabs[1]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Today’s visits')
+    expect(wrapper.text()).toContain('Today by destination')
+    expect(wrapper.text()).toContain('Elena Cruz')
+
+    // Switch to Logbook tab.
+    await tabs[2]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Visitor logbook')
+    expect(wrapper.text()).toContain('1 visit')
+
+    // Open Visit Details modal.
+    await wrapper.find('.btn-details').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Main Gate Guard (@guard1)')
+    expect(wrapper.text()).toContain('Accompanied children (1)')
+    expect(wrapper.text()).toContain('Nico Cruz')
+    wrapper.unmount()
+  })
+
+  it('ignores stale VisitDetailModal responses and displays specific logbook field errors', async () => {
+    let resolveSlowDetail!: (res: Response) => void
+    const slowDetailPromise = new Promise<Response>((resolve) => {
+      resolveSlowDetail = resolve
+    })
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ user: guardUser }))
+      .mockResolvedValueOnce(jsonResponse(sampleOptions))
+      .mockResolvedValueOnce(jsonResponse({ visits: sampleActiveVisits }))
+      // First modal open (Visit #10) stays pending while user closes and opens #11.
+      .mockReturnValueOnce(slowDetailPromise)
+      // Second modal open (Visit #11) resolves immediately.
+      .mockResolvedValueOnce(
+        jsonResponse({
+          visit: {
+            id: 11,
+            fullName: 'Nico Cruz',
+            isAnonymized: false,
+            contactNumber: '09171234567',
+            purpose: 'payment',
+            purposeLabel: 'Payment',
+            purposeOther: null,
+            destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+            personVisited: null,
+            entryMethod: 'manual',
+            registeredBy: { id: 1, fullName: 'Main Gate Guard', username: 'guard1' },
+            checkedInAt: '2026-11-28T01:15:00.000Z',
+            checkedOutAt: null,
+            checkedOutBy: null,
+            autoClosed: false,
+            anonymizedAt: null,
+            guardian: null,
+            children: [],
+          },
+        }),
+      )
+      // Logbook initial load
+      .mockResolvedValueOnce(jsonResponse({ total: 0, page: 1, pageSize: 25, visits: [] }))
+      // Logbook validation error with fieldErrors
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            code: 'VALIDATION_ERROR',
+            error: 'Invalid logbook filter parameters.',
+            fieldErrors: { dateTo: 'End date must be on or after start date.' },
+          },
+          400,
+        ),
+      )
+
+    const { wrapper } = await mountDashboard()
+
+    const detailButtons = wrapper.findAll('.visit-actions .btn-ghost')
+    await detailButtons[0]!.trigger('click')
+    await wrapper.find('.btn-close').trigger('click')
+    await detailButtons[1]!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Nico Cruz')
+
+    // Late completion of Visit #10 must not overwrite Visit #11.
+    resolveSlowDetail(
+      jsonResponse({
+        visit: {
+          id: 10,
+          fullName: 'Elena Cruz',
+          isAnonymized: false,
+          contactNumber: '09171234567',
+          purpose: 'payment',
+          purposeLabel: 'Payment',
+          purposeOther: null,
+          destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+          personVisited: null,
+          entryMethod: 'qr',
+          registeredBy: null,
+          checkedInAt: '2026-11-28T01:12:00.000Z',
+          checkedOutAt: null,
+          checkedOutBy: null,
+          autoClosed: false,
+          anonymizedAt: null,
+          guardian: null,
+          children: [],
+        },
+      }),
+    )
+    await flushPromises()
+
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Visit Record #11')
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Nico Cruz')
+    expect(wrapper.find('[role="dialog"]').text()).not.toContain('Elena Cruz')
+    await wrapper.find('.btn-close').trigger('click')
+
+    // Switch to Logbook tab and trigger date validation error.
+    await wrapper.findAll('.tab-btn')[2]!.trigger('click')
+    await flushPromises()
+    await wrapper.find('#logDateFrom').setValue('2026-11-30')
+    await wrapper.find('#logDateTo').setValue('2026-11-01')
+    await wrapper.find('.filter-form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('.logbook-panel [role="alert"]').text()).toBe(
+      'End date must be on or after start date.',
+    )
+    wrapper.unmount()
+  })
 })

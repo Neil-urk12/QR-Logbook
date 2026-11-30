@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../app";
-import { createDb, destinations, sessions, users, visits } from "../db";
+import { createDb, destinations, sessions, users, visitDestinations, visits } from "../db";
 import { hashPassword } from "../lib/password";
-import { checkOutVisitsWithChildren } from "../lib/visits";
+import * as visitsLib from "../lib/visits";
 import {
   SESSION_COOKIE_NAME,
   SESSION_INACTIVITY_SECONDS,
@@ -402,7 +402,7 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
       })
       .returning();
 
-    const batchResult = await checkOutVisitsWithChildren(db, {
+    const batchResult = await visitsLib.checkOutVisitsWithChildren(db, {
       activeVisits: [
         {
           id: closedParent!.id,
@@ -416,6 +416,57 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
 
     const [childAfter] = await db.select().from(visits).where(eq(visits.id, unclosedChild!.id));
     expect(childAfter?.checkedOutAt).toBeNull();
+
+    // Verify POST /api/staff/visits returns 400 (not 500) if guardian checks out mid-request.
+    const [midRaceGuardian] = await db
+      .insert(visits)
+      .values({
+        checkoutToken: "mid-race-guardian-token",
+        fullName: "Mid Race Guardian",
+        contactNumber: "09175554433",
+        purpose: "payment",
+        entryMethod: "manual",
+        registeredBy: guardId,
+      })
+      .returning();
+
+    const originalValidate = visitsLib.validateAndNormalizeDestinations;
+    const validateSpy = vi
+      .spyOn(visitsLib, "validateAndNormalizeDestinations")
+      .mockImplementationOnce(async (targetDb, requested) => {
+        await targetDb
+          .update(visits)
+          .set({ checkedOutAt: new Date(), checkedOutBy: guardId })
+          .where(eq(visits.id, midRaceGuardian!.id));
+        return originalValidate(targetDb, requested);
+      });
+
+    try {
+      const concurrentLossRes = await app.request(
+        "/api/staff/visits",
+        {
+          method: "POST",
+          headers: { Cookie: guardCookie, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            isChild: true,
+            accompaniedByVisitId: midRaceGuardian!.id,
+            fullName: "Lost Race Child",
+            purpose: "payment",
+            destinations: [{ destinationId: registrar!.id }],
+          }),
+        },
+        ctx.env,
+      );
+      expect(concurrentLossRes.status).toBe(400);
+      const concurrentLossBody = (await concurrentLossRes.json()) as {
+        code: string;
+        fieldErrors: Record<string, string>;
+      };
+      expect(concurrentLossBody.code).toBe("VALIDATION_ERROR");
+      expect(concurrentLossBody.fieldErrors.accompaniedByVisitId).toBeTruthy();
+    } finally {
+      validateSpy.mockRestore();
+    }
   });
 
   it("prevents check-out when check-in time is in the future (FR-16)", async () => {
@@ -460,5 +511,292 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
 
     const [rowAfterPoll] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
     expect(rowAfterPoll!.expiresAt.getTime()).toBe(staleExpiry.getTime());
+  });
+
+  it("supports logbook search, filters, pagination, visit details, and dashboard summary (FR-19 to FR-21)", async () => {
+    const unauthLogbook = await app.request("/api/staff/visits", {}, ctx.env);
+    expect(unauthLogbook.status).toBe(401);
+    const unauthDash = await app.request("/api/staff/dashboard", {}, ctx.env);
+    expect(unauthDash.status).toBe(401);
+
+    const db = createDb(ctx.env.DB);
+    const [registrar] = await db
+      .select()
+      .from(destinations)
+      .where(eq(destinations.name, "Registrar"));
+    const [cashier] = await db
+      .select()
+      .from(destinations)
+      .where(eq(destinations.name, "Cashier"));
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const todayCheckIn = new Date(nowSec * 1000);
+    const yesterdayCheckIn = new Date((nowSec - 2 * 86_400) * 1000);
+
+    // Insert a past auto-closed visit, a today active parent + linked child, and an anonymized visit.
+    const [pastAutoClosed] = await db
+      .insert(visits)
+      .values({
+        checkoutToken: "tok-past-auto",
+        fullName: "Carlos % Reyes",
+        contactNumber: "09171110001",
+        purpose: "delivery",
+        personVisited: "Principal Ana",
+        entryMethod: "qr",
+        checkedInAt: yesterdayCheckIn,
+        checkedOutAt: new Date((nowSec - 2 * 86_400 + 3600) * 1000),
+        autoClosed: true,
+      })
+      .returning();
+
+    const [todayGuardian] = await db
+      .insert(visits)
+      .values({
+        checkoutToken: "tok-today-guardian",
+        fullName: "Maria Santos",
+        contactNumber: "09171110002",
+        purpose: "payment",
+        personVisited: "Cashier Office",
+        entryMethod: "manual",
+        registeredBy: guardId,
+        checkedInAt: todayCheckIn,
+        checkedOutAt: todayCheckIn,
+        checkedOutBy: guardId,
+      })
+      .returning();
+
+    const [todayChild] = await db
+      .insert(visits)
+      .values({
+        checkoutToken: "tok-today-child",
+        fullName: "Lucas Santos",
+        contactNumber: "09171110002",
+        purpose: "payment",
+        accompaniedByVisitId: todayGuardian!.id,
+        entryMethod: "manual",
+        registeredBy: guardId,
+        checkedInAt: todayCheckIn,
+      })
+      .returning();
+
+    const [anonymizedPast] = await db
+      .insert(visits)
+      .values({
+        checkoutToken: "tok-anon",
+        fullName: null,
+        contactNumber: null,
+        purpose: "enrollment",
+        personVisited: null,
+        entryMethod: "qr",
+        checkedInAt: yesterdayCheckIn,
+        checkedOutAt: yesterdayCheckIn,
+        anonymizedAt: todayCheckIn,
+      })
+      .returning();
+
+    await db.insert(visitDestinations).values([
+      { visitId: pastAutoClosed!.id, destinationId: registrar!.id },
+      { visitId: todayGuardian!.id, destinationId: cashier!.id },
+      { visitId: todayChild!.id, destinationId: cashier!.id },
+      { visitId: anonymizedPast!.id, destinationId: registrar!.id },
+    ]);
+
+    // Filter by literal `%` in visitor name (tests LIKE escaping) and autoClosed=true.
+    const percentSearch = await app.request(
+      `/api/staff/visits?q=${encodeURIComponent("%")}&autoClosed=true`,
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(percentSearch.status).toBe(200);
+    const percentBody = (await percentSearch.json()) as {
+      total: number;
+      visits: Array<{ id: number; fullName: string; autoClosed: boolean }>;
+    };
+    expect(percentBody.total).toBe(1);
+    expect(percentBody.visits[0]?.id).toBe(pastAutoClosed!.id);
+
+    // Filter by destinationId=Cashier, purpose=payment, personVisited=Cashier.
+    const filtered = await app.request(
+      `/api/staff/visits?destinationId=${cashier!.id}&purpose=payment&personVisited=cashier`,
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(filtered.status).toBe(200);
+    const filteredBody = (await filtered.json()) as {
+      total: number;
+      visits: Array<{ id: number }>;
+    };
+    expect(filteredBody.total).toBe(1);
+    expect(filteredBody.visits[0]?.id).toBe(todayGuardian!.id);
+
+    // Filter by today's local date range.
+    const offsetMin = -480;
+    const localNow = new Date(Date.now() - offsetMin * 60_000);
+    const todayStr = localNow.toISOString().slice(0, 10);
+    const dateRange = await app.request(
+      `/api/staff/visits?dateFrom=${todayStr}&dateTo=${todayStr}&tzOffsetMinutes=${offsetMin}`,
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(dateRange.status).toBe(200);
+    const dateBody = (await dateRange.json()) as { total: number };
+    expect(dateBody.total).toBe(2);
+
+    // Invalid date range returns 400.
+    const badRange = await app.request(
+      "/api/staff/visits?dateFrom=2026-11-30&dateTo=2026-11-01",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(badRange.status).toBe(400);
+
+    // Anonymized visit renders safely without null name.
+    const allVisits = await app.request(
+      "/api/staff/visits?pageSize=10",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    const allBody = (await allVisits.json()) as {
+      total: number;
+      visits: Array<{ id: number; fullName: string; isAnonymized: boolean }>;
+    };
+    expect(allBody.total).toBe(4);
+    expect(allBody.visits.find((v) => v.id === anonymizedPast!.id)?.fullName).toBe(
+      "Anonymized visitor",
+    );
+
+    // Visit details endpoint returns registrar, checkedOutBy, and linked children (FR-20).
+    const detailRes = await app.request(
+      `/api/staff/visits/${todayGuardian!.id}`,
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(detailRes.status).toBe(200);
+    const detailBody = (await detailRes.json()) as {
+      visit: {
+        registeredBy: { fullName: string } | null;
+        checkedOutBy: { fullName: string } | null;
+        children: Array<{ id: number; fullName: string }>;
+      };
+    };
+    expect(detailBody.visit.registeredBy?.fullName).toBe("Guard Reyes");
+    expect(detailBody.visit.checkedOutBy?.fullName).toBe("Guard Reyes");
+    expect(detailBody.visit.children.map((c) => c.id)).toEqual([todayChild!.id]);
+
+    // Child details include guardian reference.
+    const childDetailRes = await app.request(
+      `/api/staff/visits/${todayChild!.id}`,
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    const childDetailBody = (await childDetailRes.json()) as {
+      visit: { guardian: { id: number; fullName: string } | null };
+    };
+    expect(childDetailBody.visit.guardian?.id).toBe(todayGuardian!.id);
+    expect(childDetailBody.visit.guardian?.fullName).toBe("Maria Santos");
+
+    // Dashboard summary returns today's count, active count, destination & purpose counts, recent visits (FR-21).
+    const dashRes = await app.request(
+      `/api/staff/dashboard?tzOffsetMinutes=${offsetMin}`,
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(dashRes.status).toBe(200);
+    const dashBody = (await dashRes.json()) as {
+      todayCount: number;
+      activeCount: number;
+      byDestination: Array<{ name: string; count: number }>;
+      byPurpose: Array<{ purpose: string; count: number }>;
+      recentVisits: Array<{ id: number }>;
+    };
+    expect(dashBody.todayCount).toBe(2);
+    expect(dashBody.activeCount).toBe(1);
+    expect(dashBody.byDestination).toEqual([{ destinationId: cashier!.id, name: "Cashier", count: 2 }]);
+    expect(dashBody.byPurpose).toEqual([{ purpose: "payment", label: "Payment", count: 2 }]);
+    expect(dashBody.recentVisits).toHaveLength(4);
+
+    // Pagination (page > 1) returns non-overlapping ordered slices.
+    const page1Res = await app.request(
+      "/api/staff/visits?page=1&pageSize=2",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    const page2Res = await app.request(
+      "/api/staff/visits?page=2&pageSize=2",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(page1Res.status).toBe(200);
+    expect(page2Res.status).toBe(200);
+    const page1Body = (await page1Res.json()) as {
+      total: number;
+      page: number;
+      pageSize: number;
+      visits: Array<{ id: number }>;
+    };
+    const page2Body = (await page2Res.json()) as {
+      total: number;
+      page: number;
+      pageSize: number;
+      visits: Array<{ id: number }>;
+    };
+    expect(page1Body.total).toBe(4);
+    expect(page1Body.page).toBe(1);
+    expect(page1Body.visits).toHaveLength(2);
+    expect(page2Body.total).toBe(4);
+    expect(page2Body.page).toBe(2);
+    expect(page2Body.visits).toHaveLength(2);
+    const pagedIds = new Set([
+      ...page1Body.visits.map((v) => v.id),
+      ...page2Body.visits.map((v) => v.id),
+    ]);
+    expect(pagedIds.size).toBe(4);
+
+    // Visit detail error paths: 401, 400, 404.
+    const unauthDetail = await app.request(`/api/staff/visits/${todayGuardian!.id}`, {}, ctx.env);
+    expect(unauthDetail.status).toBe(401);
+
+    const invalidDetailId = await app.request(
+      "/api/staff/visits/abc",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(invalidDetailId.status).toBe(400);
+
+    const missingDetail = await app.request(
+      "/api/staff/visits/99999",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(missingDetail.status).toBe(404);
+
+    // Timezone offset bounds cover UTC+14 (-840) through UTC-12 (+720).
+    const utcPlus14Dash = await app.request(
+      "/api/staff/dashboard?tzOffsetMinutes=-840",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(utcPlus14Dash.status).toBe(200);
+
+    const invalidTzDash = await app.request(
+      "/api/staff/dashboard?tzOffsetMinutes=840",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(invalidTzDash.status).toBe(400);
+
+    const utcPlus13Logbook = await app.request(
+      "/api/staff/visits?tzOffsetMinutes=-780",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(utcPlus13Logbook.status).toBe(200);
+
+    const invalidTzLogbook = await app.request(
+      "/api/staff/visits?tzOffsetMinutes=780",
+      { headers: { Cookie: guardCookie } },
+      ctx.env,
+    );
+    expect(invalidTzLogbook.status).toBe(400);
   });
 });

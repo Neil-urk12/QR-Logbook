@@ -67,3 +67,129 @@ export function checkOutVisitAsStaff(
     { method: 'POST' },
   )
 }
+
+export interface DashboardVisitItem {
+  id: number
+  fullName: string
+  isAnonymized: boolean
+  purpose: string
+  purposeLabel: string
+  purposeOther: string | null
+  destinations: VisitDestinationSummary[]
+  entryMethod: 'qr' | 'manual'
+  checkedInAt: string
+  checkedOutAt: string | null
+  autoClosed: boolean
+  accompaniedByVisitId: number | null
+  guardianName: string | null
+}
+
+export interface DashboardSummary {
+  todayCount: number
+  activeCount: number
+  byDestination: Array<{ destinationId: number; name: string; count: number }>
+  byPurpose: Array<{ purpose: string; label: string; count: number }>
+  recentVisits: DashboardVisitItem[]
+}
+
+export interface LogbookFilters {
+  q?: string
+  dateFrom?: string
+  dateTo?: string
+  purpose?: string
+  destinationId?: number | ''
+  personVisited?: string
+  autoClosed?: '' | 'true' | 'false'
+  page?: number
+  pageSize?: number
+}
+
+export interface LogbookVisit {
+  id: number
+  fullName: string
+  isAnonymized: boolean
+  contactNumber: string | null
+  purpose: string
+  purposeLabel: string
+  purposeOther: string | null
+  destinations: VisitDestinationSummary[]
+  personVisited: string | null
+  entryMethod: 'qr' | 'manual'
+  checkedInAt: string
+  checkedOutAt: string | null
+  autoClosed: boolean
+  accompaniedByVisitId: number | null
+  guardianName: string | null
+}
+
+export interface LogbookResponse {
+  total: number
+  page: number
+  pageSize: number
+  visits: LogbookVisit[]
+}
+
+export interface VisitDetail {
+  id: number
+  fullName: string
+  isAnonymized: boolean
+  contactNumber: string | null
+  purpose: string
+  purposeLabel: string
+  purposeOther: string | null
+  destinations: VisitDestinationSummary[]
+  personVisited: string | null
+  entryMethod: 'qr' | 'manual'
+  registeredBy: { id: number; fullName: string; username: string } | null
+  checkedInAt: string
+  checkedOutAt: string | null
+  checkedOutBy: { id: number; fullName: string; username: string } | null
+  autoClosed: boolean
+  anonymizedAt: string | null
+  guardian: {
+    id: number
+    fullName: string
+    checkedInAt: string
+    checkedOutAt: string | null
+  } | null
+  children: Array<{
+    id: number
+    fullName: string
+    isAnonymized: boolean
+    purpose: string
+    purposeLabel: string
+    purposeOther: string | null
+    destinations: VisitDestinationSummary[]
+    checkedInAt: string
+    checkedOutAt: string | null
+    autoClosed: boolean
+  }>
+}
+
+export function fetchDashboardSummary(): Promise<DashboardSummary> {
+  const params = new URLSearchParams({
+    tzOffsetMinutes: String(new Date().getTimezoneOffset()),
+  })
+  return requestJson<DashboardSummary>(`/api/staff/dashboard?${params.toString()}`)
+}
+
+export function fetchLogbookVisits(filters: LogbookFilters = {}): Promise<LogbookResponse> {
+  const params = new URLSearchParams({
+    tzOffsetMinutes: String(new Date().getTimezoneOffset()),
+  })
+  if (filters.q?.trim()) params.set('q', filters.q.trim())
+  if (filters.dateFrom) params.set('dateFrom', filters.dateFrom)
+  if (filters.dateTo) params.set('dateTo', filters.dateTo)
+  if (filters.purpose) params.set('purpose', filters.purpose)
+  if (filters.destinationId) params.set('destinationId', String(filters.destinationId))
+  if (filters.personVisited?.trim()) params.set('personVisited', filters.personVisited.trim())
+  if (filters.autoClosed) params.set('autoClosed', filters.autoClosed)
+  if (filters.page) params.set('page', String(filters.page))
+  if (filters.pageSize) params.set('pageSize', String(filters.pageSize))
+  return requestJson<LogbookResponse>(`/api/staff/visits?${params.toString()}`)
+}
+
+export async function fetchVisitDetail(visitId: number): Promise<VisitDetail> {
+  const data = await requestJson<{ visit: VisitDetail }>(`/api/staff/visits/${visitId}`)
+  return data.visit
+}

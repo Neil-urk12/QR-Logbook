@@ -3,11 +3,90 @@ import {
   destinations,
   gateCodes,
   purposes,
+  users,
   visitDestinations,
   visits,
   type Database,
 } from "../db";
 import { generateToken, nowTimestamp, OTHER_DESTINATION_NAME, PURPOSE_LABELS } from "./tokens";
+
+export function parseLocalDateBounds(dateStr: string, tzOffsetMinutes: number) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const startMs = Date.UTC(year, month - 1, day, 0, 0, 0) + tzOffsetMinutes * 60_000;
+  return {
+    start: new Date(startMs),
+    endExclusive: new Date(startMs + 86_400_000),
+  };
+}
+
+export function currentLocalDayBounds(tzOffsetMinutes: number, now = new Date()) {
+  const local = new Date(now.getTime() - tzOffsetMinutes * 60_000);
+  const startMs =
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 0, 0, 0) +
+    tzOffsetMinutes * 60_000;
+  return {
+    start: new Date(startMs),
+    endExclusive: new Date(startMs + 86_400_000),
+  };
+}
+
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+export function displayVisitorName(fullName: string | null, anonymizedAt: Date | null): string {
+  if (anonymizedAt) return "Anonymized visitor";
+  return fullName ?? "Visitor";
+}
+
+export async function loadStaffUsersMap(db: Database, userIds: Array<number | null | undefined>) {
+  const ids = Array.from(
+    new Set(userIds.filter((id): id is number => typeof id === "number" && id > 0)),
+  );
+  const map = new Map<number, { id: number; fullName: string; username: string }>();
+  if (ids.length === 0) return map;
+
+  const rows = await db
+    .select({ id: users.id, fullName: users.fullName, username: users.username })
+    .from(users)
+    .where(inArray(users.id, ids));
+  for (const row of rows) {
+    map.set(row.id, row);
+  }
+  return map;
+}
+
+export async function loadGuardianNamesMap(
+  db: Database,
+  guardianIds: Array<number | null | undefined>,
+) {
+  const ids = Array.from(
+    new Set(guardianIds.filter((id): id is number => typeof id === "number" && id > 0)),
+  );
+  const map = new Map<number, string>();
+  if (ids.length === 0) return map;
+
+  const rows = await db
+    .select({ id: visits.id, fullName: visits.fullName, anonymizedAt: visits.anonymizedAt })
+    .from(visits)
+    .where(inArray(visits.id, ids));
+  for (const row of rows) {
+    map.set(row.id, displayVisitorName(row.fullName, row.anonymizedAt));
+  }
+  return map;
+}
 
 export interface NormalizedDestination {
   destinationId: number;
