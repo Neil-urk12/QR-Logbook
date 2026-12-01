@@ -58,11 +58,11 @@ Every feature the system must have, taken from the functional requirements (FR-0
 ## Administration
 
 - [x] **FR-23:** Guards and admins sign in with their own username and password. Every guard and admin page needs a signed-in account.
-- [ ] **FR-24:** Admins can create accounts, deactivate them and change their role.
-- [ ] **FR-25:** Admins can add, rename and deactivate destinations.
-- [ ] **FR-26:** Admins can set the closing time.
-- [ ] **FR-27:** Admins can edit or delete visits. Every change goes into the audit log.
-- [ ] **FR-28:** Admins can regenerate and print the entrance and exit codes. Old codes stop working at once.
+- [x] **FR-24:** Admins can create accounts, deactivate them and change their role.
+- [x] **FR-25:** Admins can add, rename and deactivate destinations.
+- [x] **FR-26:** Admins can set the closing time.
+- [x] **FR-27:** Admins can edit or delete visits. Every change goes into the audit log.
+- [x] **FR-28:** Admins can regenerate and print the entrance and exit codes. Old codes stop working at once.
 - [ ] **FR-29:** Visits older than one year are anonymized: name, contact number and person visited are removed, and the visit still counts in reports.
 
 ## Quality requirements

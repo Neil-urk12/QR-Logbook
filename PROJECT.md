@@ -10,14 +10,15 @@ A QR-code visitor log for the school's main entrance. It replaces the paper log 
 
 ## Status
 
-Iteration 1–4 (QR check-in/out, staff auth, live gate desk, dashboard summary, logbook search & visit details) are built and pass local checks. Admin tools, CSV/PDF reports, scheduled jobs, and deployment are next.
+Iteration 1–5 (QR check-in/out, staff auth, live gate desk, dashboard summary, logbook search & visit details, admin tools) are built and pass local checks. CSV/PDF reports, scheduled jobs, and deployment are next.
 
 | Done | Next |
 | --- | --- |
-| pnpm monorepo, Worker serving the SPA and `/api/*` | Admin tools: accounts, destinations, closing time, gate codes, audit log (FR-24 to FR-28) |
-| D1 schema (8 tables), migrations, starting destinations & `closing_time` | Reports view and CSV/PDF export (FR-22) |
-| Iteration 1–3: QR check-in/out (`/check-in`, `/check-out`), staff login, live active list, manual & child entry | Scheduled jobs: auto-close at closing time, anonymize after 1 year (FR-17, FR-29) |
-| Iteration 4: dashboard summary, logbook search & filters, and visit details (`/staff`) | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
+| pnpm monorepo, Worker serving the SPA and `/api/*` | Reports view and CSV/PDF export (FR-22) |
+| D1 schema (8 tables), migrations, starting destinations & `closing_time` | Scheduled jobs: auto-close at closing time, anonymize after 1 year (FR-17, FR-29) |
+| Iteration 1–3: QR check-in/out (`/check-in`, `/check-out`), staff login, live active list, manual & child entry | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
+| Iteration 4: dashboard summary, logbook search & filters, and visit details (`/staff`) | |
+| Iteration 5: admin accounts, destinations, closing time, visit edit/delete + audit log, gate codes (`/staff`) | |
 
 ## Stack
 

@@ -23,7 +23,7 @@ export const destinationSelectionSchema = z.object({
   otherText: optionalTrimmed(120, "Other destination description"),
 });
 
-const baseVisitFields = {
+export const baseVisitFields = {
   fullName: z
     .string()
     .trim()
@@ -42,7 +42,7 @@ const baseVisitFields = {
   personVisited: optionalTrimmed(120, "Person visited"),
 };
 
-function validateOtherPurpose(
+export function validateOtherPurpose(
   data: { purpose: (typeof purposes)[number]; purposeOther?: string },
   ctx: z.RefinementCtx,
 ) {

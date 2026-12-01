@@ -23,7 +23,7 @@ import {
   serializePurposes,
   validateAndNormalizeDestinations,
 } from "../lib/visits";
-import { requireAuth, requireRole, requireSameOrigin } from "../middleware/auth";
+import { requireAuth, requireSameOrigin } from "../middleware/auth";
 import type { AppEnv } from "../types";
 
 export const staffRoutes = new Hono<AppEnv>();
@@ -621,12 +621,4 @@ staffRoutes.post("/visits/:id/checkout", async (c) => {
     checkedOutAt: result.checkedOutAt,
     checkedOutChildIds: result.checkedOutChildIds,
   });
-});
-
-export const adminRoutes = new Hono<AppEnv>();
-
-adminRoutes.use("*", requireSameOrigin, requireAuth, requireRole("admin"));
-
-adminRoutes.get("/session", (c) => {
-  return c.json({ user: c.get("authUser") });
 });

@@ -1,7 +1,8 @@
 import { Hono } from "hono";
+import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { publicVisitsRoutes } from "./routes/public-visits";
-import { adminRoutes, staffRoutes } from "./routes/staff";
+import { staffRoutes } from "./routes/staff";
 import type { AppEnv } from "./types";
 
 export type Bindings = Env;

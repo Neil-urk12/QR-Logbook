@@ -160,17 +160,22 @@ export async function loadVisitDestinationsMap(db: Database, visitIds: number[])
 export async function validateAndNormalizeDestinations(
   db: Database,
   requested: Array<{ destinationId: number; otherText?: string }>,
+  allowedInactiveIds?: ReadonlySet<number>,
 ): Promise<
   | { ok: true; items: NormalizedDestination[] }
   | { ok: false; fieldErrors: Record<string, string> }
 > {
   const requestedIds = requested.map((item) => item.destinationId);
   const matchingDestinations = await db
-    .select({ id: destinations.id, name: destinations.name })
+    .select({ id: destinations.id, name: destinations.name, isActive: destinations.isActive })
     .from(destinations)
-    .where(and(inArray(destinations.id, requestedIds), eq(destinations.isActive, true)));
+    .where(inArray(destinations.id, requestedIds));
 
-  if (matchingDestinations.length !== requestedIds.length) {
+  const validDestinations = matchingDestinations.filter(
+    (row) => row.isActive || allowedInactiveIds?.has(row.id),
+  );
+
+  if (validDestinations.length !== requestedIds.length) {
     return {
       ok: false,
       fieldErrors: {
@@ -179,7 +184,7 @@ export async function validateAndNormalizeDestinations(
     };
   }
 
-  const destinationById = new Map(matchingDestinations.map((row) => [row.id, row]));
+  const destinationById = new Map(validDestinations.map((row) => [row.id, row]));
   const normalized = requested.map((item) => {
     const dest = destinationById.get(item.destinationId)!;
     const isOther = isOtherDestination(dest.name);

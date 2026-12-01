@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AdminPanel from '@/components/staff/AdminPanel.vue'
 import DashboardSummaryPanel from '@/components/staff/DashboardSummaryPanel.vue'
 import LogbookPanel from '@/components/staff/LogbookPanel.vue'
 import VisitDetailModal from '@/components/staff/VisitDetailModal.vue'
@@ -39,8 +40,9 @@ const optionsError = ref('')
 const actionNotice = ref('')
 const manualError = ref('')
 const checkingOutVisitId = ref<number | null>(null)
-const activeTab = ref<'gate' | 'dashboard' | 'logbook'>('gate')
+const activeTab = ref<'gate' | 'dashboard' | 'logbook' | 'admin'>('gate')
 const selectedVisitId = ref<number | null>(null)
+const workspaceRefreshKey = ref(0)
 
 const isSubmittingManual = ref(false)
 const manualForm = reactive({
@@ -384,6 +386,11 @@ async function handleGuardCheckout(visit: ActiveVisit) {
     checkingOutVisitId.value = null
   }
 }
+async function handleVisitMutated(message: string) {
+  actionNotice.value = message
+  workspaceRefreshKey.value += 1
+  await refreshActiveVisits(false)
+}
 </script>
 
 <template>
@@ -468,6 +475,15 @@ async function handleGuardCheckout(visit: ActiveVisit) {
           @click="activeTab = 'logbook'"
         >
           Logbook
+        </button>
+        <button
+          v-if="auth.user?.role === 'admin'"
+          type="button"
+          class="tab-btn"
+          :class="{ active: activeTab === 'admin' }"
+          @click="activeTab = 'admin'"
+        >
+          Admin
         </button>
       </nav>
 
@@ -785,6 +801,7 @@ async function handleGuardCheckout(visit: ActiveVisit) {
 
       <DashboardSummaryPanel
         v-else-if="sessionVerified && activeTab === 'dashboard'"
+        :key="`dash-${workspaceRefreshKey}`"
         @open-visit="selectedVisitId = $event"
         @go-to-active="activeTab = 'gate'"
         @session-expired="handleExpiredSession"
@@ -792,22 +809,35 @@ async function handleGuardCheckout(visit: ActiveVisit) {
 
       <LogbookPanel
         v-else-if="sessionVerified && activeTab === 'logbook'"
+        :key="`log-${workspaceRefreshKey}`"
         :purposes="purposes"
         :destinations="destinations"
         @open-visit="selectedVisitId = $event"
         @session-expired="handleExpiredSession"
       />
 
-      <VisitDetailModal
-        :visit-id="selectedVisitId"
-        @close="selectedVisitId = null"
-        @select-visit="selectedVisitId = $event"
+      <AdminPanel
+        v-else-if="sessionVerified && activeTab === 'admin' && auth.user?.role === 'admin'"
+        :current-user-id="auth.user.id"
+        @destinations-updated="loadVisitOptions"
         @session-expired="handleExpiredSession"
       />
 
+      <VisitDetailModal
+        :visit-id="selectedVisitId"
+        :is-admin="auth.user?.role === 'admin'"
+        :purposes="purposes"
+        :destinations="destinations"
+        @close="selectedVisitId = null"
+        @select-visit="selectedVisitId = $event"
+        @session-expired="handleExpiredSession"
+        @visit-updated="handleVisitMutated(`Updated visit #${$event}.`)"
+        @visit-deleted="handleVisitMutated(`Deleted visit #${$event}.`)"
+      />
+
       <p v-if="sessionVerified && auth.user?.role === 'admin'" class="admin-note">
-        <strong>Upcoming administrator tools:</strong> Reports (CSV/PDF), accounts, destinations,
-        closing time, visit edit/delete audit log, and entrance/exit code management.
+        <strong>Upcoming tools:</strong> Reports (CSV/PDF export) and scheduled auto-close / 1-year
+        anonymization jobs.
       </p>
     </main>
   </div>
@@ -1378,5 +1408,20 @@ select[aria-invalid='true'] {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+@media print {
+  .topbar,
+  .status-strip,
+  .workspace-tabs,
+  .admin-note,
+  .alert {
+    display: none !important;
+  }
+
+  .content {
+    max-width: none;
+    padding: 0;
+  }
 }
 </style>

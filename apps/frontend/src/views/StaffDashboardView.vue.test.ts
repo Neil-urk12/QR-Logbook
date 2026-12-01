@@ -13,6 +13,13 @@ const guardUser: StaffUser = {
   role: 'guard',
 }
 
+const adminUser: StaffUser = {
+  id: 2,
+  fullName: 'School Admin',
+  username: 'admin1',
+  role: 'admin',
+}
+
 const sampleOptions = {
   purposes: [
     { value: 'payment', label: 'Payment' },
@@ -66,7 +73,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-async function mountDashboard() {
+async function mountDashboard(user: StaffUser = guardUser) {
   const pinia = createPinia()
   setActivePinia(pinia)
 
@@ -81,7 +88,7 @@ async function mountDashboard() {
   await router.isReady()
 
   const auth = useAuthStore(pinia)
-  auth.user = guardUser
+  auth.user = user
   auth.initialized = true
 
   const wrapper = mount(StaffDashboardView, {
@@ -565,6 +572,501 @@ describe('StaffDashboardView', () => {
     expect(wrapper.find('.logbook-panel [role="alert"]').text()).toBe(
       'End date must be on or after start date.',
     )
+    wrapper.unmount()
+  })
+
+  it('provides Admin tools for accounts, destinations, closing time, gate codes, audit log, and visit edit/delete (FR-24 to FR-28)', async () => {
+    const printSpy = vi.fn()
+    const originalPrint = window.print
+    window.print = printSpy
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ user: adminUser }))
+      .mockResolvedValueOnce(jsonResponse(sampleOptions))
+      .mockResolvedValueOnce(jsonResponse({ visits: [sampleActiveVisits[0]] }))
+      // Admin -> Accounts load
+      .mockResolvedValueOnce(
+        jsonResponse({
+          users: [
+            {
+              id: 2,
+              fullName: 'School Admin',
+              username: 'admin1',
+              role: 'admin',
+              isActive: true,
+              isLocked: false,
+              createdAt: '2026-11-28T00:00:00.000Z',
+            },
+          ],
+        }),
+      )
+      // Create staff user
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            user: {
+              id: 3,
+              fullName: 'Guard Cruz',
+              username: 'guard_cruz',
+              role: 'guard',
+              isActive: true,
+              isLocked: false,
+              createdAt: '2026-11-30T01:00:00.000Z',
+            },
+          },
+          201,
+        ),
+      )
+      // Destinations load
+      .mockResolvedValueOnce(
+        jsonResponse({
+          destinations: [
+            { id: 1, name: 'Cashier', isActive: true, isOther: false },
+            { id: 2, name: 'Other', isActive: true, isOther: true },
+          ],
+        }),
+      )
+      // Add destination + reload admin destinations + reload workspace visit-options
+      .mockResolvedValueOnce(
+        jsonResponse({ destination: { id: 3, name: 'Library', isActive: true, isOther: false } }, 201),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          destinations: [
+            { id: 1, name: 'Cashier', isActive: true, isOther: false },
+            { id: 3, name: 'Library', isActive: true, isOther: false },
+            { id: 2, name: 'Other', isActive: true, isOther: true },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          purposes: sampleOptions.purposes,
+          destinations: [
+            { id: 1, name: 'Cashier', isOther: false },
+            { id: 3, name: 'Library', isOther: false },
+            { id: 2, name: 'Other', isOther: true },
+          ],
+        }),
+      )
+      // Closing time load + update
+      .mockResolvedValueOnce(
+        jsonResponse({ closingTime: '17:00', updatedAt: null, updatedBy: null }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          closingTime: '18:00',
+          updatedAt: '2026-11-30T02:00:00.000Z',
+          updatedBy: { id: 2, fullName: 'School Admin', username: 'admin1' },
+        }),
+      )
+      // Gate codes load + regenerate + reload
+      .mockResolvedValueOnce(
+        jsonResponse({
+          entrance: {
+            id: 1,
+            kind: 'entrance',
+            token: 'ent-tok-1',
+            isActive: true,
+            createdAt: '2026-11-28T00:00:00.000Z',
+            createdBy: null,
+          },
+          exit: {
+            id: 2,
+            kind: 'exit',
+            token: 'exit-tok-1',
+            isActive: true,
+            createdAt: '2026-11-28T00:00:00.000Z',
+            createdBy: null,
+          },
+          history: [],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            gateCode: {
+              id: 3,
+              kind: 'entrance',
+              token: 'ent-tok-2',
+              isActive: true,
+              createdAt: '2026-11-30T02:05:00.000Z',
+              createdBy: { id: 2, fullName: 'School Admin', username: 'admin1' },
+            },
+          },
+          201,
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          entrance: {
+            id: 3,
+            kind: 'entrance',
+            token: 'ent-tok-2',
+            isActive: true,
+            createdAt: '2026-11-30T02:05:00.000Z',
+            createdBy: { id: 2, fullName: 'School Admin', username: 'admin1' },
+          },
+          exit: {
+            id: 2,
+            kind: 'exit',
+            token: 'exit-tok-1',
+            isActive: true,
+            createdAt: '2026-11-28T00:00:00.000Z',
+            createdBy: null,
+          },
+          history: [],
+        }),
+      )
+      // Audit log load
+      .mockResolvedValueOnce(
+        jsonResponse({
+          total: 1,
+          page: 1,
+          pageSize: 25,
+          logs: [
+            {
+              id: 1,
+              action: 'visit.update',
+              visitId: 10,
+              details: { after: { fullName: 'Elena Cruz-Santos' } },
+              createdAt: '2026-11-30T02:10:00.000Z',
+              user: { id: 2, fullName: 'School Admin', username: 'admin1' },
+            },
+          ],
+        }),
+      )
+      // Open VisitDetailModal for Visit #10
+      .mockResolvedValueOnce(
+        jsonResponse({
+          visit: {
+            id: 10,
+            fullName: 'Elena Cruz',
+            isAnonymized: false,
+            contactNumber: '09171234567',
+            purpose: 'payment',
+            purposeLabel: 'Payment',
+            purposeOther: null,
+            destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+            personVisited: null,
+            entryMethod: 'qr',
+            registeredBy: null,
+            checkedInAt: '2026-11-28T01:12:00.000Z',
+            checkedOutAt: null,
+            checkedOutBy: null,
+            autoClosed: false,
+            anonymizedAt: null,
+            guardian: null,
+            children: [],
+          },
+        }),
+      )
+      // Edit visit + reload detail + refresh active visits
+      .mockResolvedValueOnce(
+        jsonResponse({
+          visit: {
+            id: 10,
+            fullName: 'Elena Cruz-Santos',
+            destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          visit: {
+            id: 10,
+            fullName: 'Elena Cruz-Santos',
+            isAnonymized: false,
+            contactNumber: '09171234567',
+            purpose: 'payment',
+            purposeLabel: 'Payment',
+            purposeOther: null,
+            destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+            personVisited: null,
+            entryMethod: 'qr',
+            registeredBy: null,
+            checkedInAt: '2026-11-28T01:12:00.000Z',
+            checkedOutAt: null,
+            checkedOutBy: null,
+            autoClosed: false,
+            anonymizedAt: null,
+            guardian: null,
+            children: [],
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ visits: [{ ...sampleActiveVisits[0]!, fullName: 'Elena Cruz-Santos' }] }),
+      )
+      // Delete visit + refresh active visits
+      .mockResolvedValueOnce(jsonResponse({ ok: true, deletedVisitId: 10 }))
+      .mockResolvedValueOnce(jsonResponse({ visits: [] }))
+
+    try {
+      const { wrapper } = await mountDashboard(adminUser)
+
+      const mainTabs = wrapper.findAll('.tab-btn')
+      expect(mainTabs).toHaveLength(4)
+      await mainTabs[3]!.trigger('click')
+      await flushPromises()
+
+      // Accounts
+      expect(wrapper.text()).toContain('Staff accounts')
+      await wrapper.find('#newUserFullName').setValue('Guard Cruz')
+      await wrapper.find('#newUserUsername').setValue('guard_cruz')
+      await wrapper.find('#newUserPassword').setValue('strong-password-10')
+      await wrapper.find('.inline-card').trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Created guard account @guard_cruz.')
+
+      // Destinations
+      const adminSubtabs = wrapper.findAll('.subtab-btn')
+      await adminSubtabs[1]!.trigger('click')
+      await flushPromises()
+      await wrapper.find('#newDestName').setValue('Library')
+      await wrapper.find('.inline-card').trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Added destination "Library".')
+
+      // Closing time
+      await adminSubtabs[2]!.trigger('click')
+      await flushPromises()
+      await wrapper.find('#closingTimeInput').setValue('18:00')
+      await wrapper.find('.inline-card').trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Closing time updated to 18:00.')
+
+      // Gate codes + QR SVG + Print + Regenerate
+      await adminSubtabs[3]!.trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('.qr-svg')).toHaveLength(2)
+      expect(wrapper.text()).toContain('/check-in?code=ent-tok-1')
+      await wrapper.find('.gate-actions .btn-primary').trigger('click')
+      expect(printSpy).toHaveBeenCalledTimes(1)
+      await wrapper.find('.gate-actions .btn-ghost').trigger('click')
+      await wrapper.find('.gate-actions .btn-danger').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('/check-in?code=ent-tok-2')
+
+      // Audit log
+      await adminSubtabs[4]!.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('visit.update')
+      expect(wrapper.text()).toContain('Updated "Elena Cruz-Santos"')
+
+      // Switch back to Gate desk and edit/delete Visit #10 via VisitDetailModal
+      await mainTabs[0]!.trigger('click')
+      await flushPromises()
+      await wrapper.find('.visit-actions .btn-ghost').trigger('click')
+      await flushPromises()
+
+      await wrapper.find('.btn-edit').trigger('click')
+      await wrapper.find('#editFullName').setValue('Elena Cruz-Santos')
+      await wrapper.find('.edit-form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Updated visit #10.')
+      expect(wrapper.find('[role="dialog"]').text()).toContain('Elena Cruz-Santos')
+
+      await wrapper.find('.btn-danger-outline').trigger('click')
+      await wrapper.find('.admin-actions .btn-danger').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('Deleted visit #10.')
+      expect(wrapper.text()).toContain('No visitors are currently inside.')
+      wrapper.unmount()
+    } finally {
+      window.print = originalPrint
+    }
+  })
+
+  it('ignores in-flight modal save/delete completion after switching to another visit', async () => {
+    let resolveSlowSave!: (res: Response) => void
+    const slowSavePromise = new Promise<Response>((resolve) => {
+      resolveSlowSave = resolve
+    })
+    let resolveSlowDelete!: (res: Response) => void
+    const slowDeletePromise = new Promise<Response>((resolve) => {
+      resolveSlowDelete = resolve
+    })
+
+    const visit10Detail = {
+      id: 10,
+      fullName: 'Elena Cruz',
+      isAnonymized: false,
+      contactNumber: '09171234567',
+      purpose: 'payment',
+      purposeLabel: 'Payment',
+      purposeOther: null,
+      destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+      personVisited: null,
+      entryMethod: 'qr',
+      registeredBy: null,
+      checkedInAt: '2026-11-28T01:12:00.000Z',
+      checkedOutAt: null,
+      checkedOutBy: null,
+      autoClosed: false,
+      anonymizedAt: null,
+      guardian: null,
+      children: [],
+    }
+    const visit11Detail = {
+      ...visit10Detail,
+      id: 11,
+      fullName: 'Nico Cruz',
+      entryMethod: 'manual',
+    }
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ user: adminUser }))
+      .mockResolvedValueOnce(jsonResponse(sampleOptions))
+      .mockResolvedValueOnce(jsonResponse({ visits: sampleActiveVisits }))
+      // Open Visit #10 -> start slow PATCH -> close -> open Visit #11
+      .mockResolvedValueOnce(jsonResponse({ visit: visit10Detail }))
+      .mockReturnValueOnce(slowSavePromise)
+      .mockResolvedValueOnce(jsonResponse({ visit: visit11Detail }))
+      // After late save resolves, parent emits visitUpdated -> refreshes active visits
+      .mockResolvedValueOnce(jsonResponse({ visits: sampleActiveVisits }))
+      // Re-open Visit #10 -> start slow DELETE -> close -> open Visit #11
+      .mockResolvedValueOnce(jsonResponse({ visit: visit10Detail }))
+      .mockReturnValueOnce(slowDeletePromise)
+      .mockResolvedValueOnce(jsonResponse({ visit: visit11Detail }))
+      // After late delete resolves, parent emits visitDeleted -> refreshes active visits
+      .mockResolvedValueOnce(jsonResponse({ visits: [sampleActiveVisits[1]!] }))
+
+    const { wrapper } = await mountDashboard(adminUser)
+
+    // 1. In-flight save on #10 after switching to #11 must not reload #10 into the modal.
+    await wrapper.findAll('.visit-actions .btn-ghost')[0]!.trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-edit').trigger('click')
+    await wrapper.find('#editFullName').setValue('Elena Updated')
+    await wrapper.find('.edit-form').trigger('submit')
+
+    await wrapper.find('.btn-close').trigger('click')
+    await wrapper.findAll('.visit-actions .btn-ghost')[1]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Visit Record #11')
+
+    resolveSlowSave(
+      jsonResponse({
+        visit: {
+          id: 10,
+          fullName: 'Elena Updated',
+          destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+        },
+      }),
+    )
+    await flushPromises()
+
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Visit Record #11')
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Nico Cruz')
+    expect(wrapper.find('[role="dialog"]').text()).not.toContain('Elena Updated')
+    await wrapper.find('.btn-close').trigger('click')
+
+    // 2. In-flight delete on #10 after switching to #11 must not close #11.
+    await wrapper.findAll('.visit-actions .btn-ghost')[0]!.trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-danger-outline').trigger('click')
+    await wrapper.find('.admin-actions .btn-danger').trigger('click')
+
+    await wrapper.find('.btn-close').trigger('click')
+    await wrapper.findAll('.visit-actions .btn-ghost')[1]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Visit Record #11')
+
+    resolveSlowDelete(jsonResponse({ ok: true, deletedVisitId: 10 }))
+    await flushPromises()
+
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Visit Record #11')
+    expect(wrapper.find('[role="dialog"]').text()).toContain('Nico Cruz')
+    wrapper.unmount()
+  })
+
+  it('displays server field errors for personVisited edits and destination renames', async () => {
+    const visit10Detail = {
+      id: 10,
+      fullName: 'Elena Cruz',
+      isAnonymized: false,
+      contactNumber: '09171234567',
+      purpose: 'payment',
+      purposeLabel: 'Payment',
+      purposeOther: null,
+      destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+      personVisited: null,
+      entryMethod: 'qr',
+      registeredBy: null,
+      checkedInAt: '2026-11-28T01:12:00.000Z',
+      checkedOutAt: null,
+      checkedOutBy: null,
+      autoClosed: false,
+      anonymizedAt: null,
+      guardian: null,
+      children: [],
+    }
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ user: adminUser }))
+      .mockResolvedValueOnce(jsonResponse(sampleOptions))
+      .mockResolvedValueOnce(jsonResponse({ visits: [sampleActiveVisits[0]] }))
+      // Open Visit #10 -> PATCH fails with personVisited fieldError
+      .mockResolvedValueOnce(jsonResponse({ visit: visit10Detail }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            code: 'VALIDATION_ERROR',
+            error: 'Please fix the highlighted fields.',
+            fieldErrors: { personVisited: 'Person visited must be at most 120 characters.' },
+          },
+          400,
+        ),
+      )
+      // Admin -> Accounts onMounted load -> Destinations load -> rename PATCH fails with name fieldError
+      .mockResolvedValueOnce(jsonResponse({ users: [] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          destinations: [{ id: 1, name: 'Cashier', isActive: true, isOther: false }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            code: 'VALIDATION_ERROR',
+            error: 'Invalid destination update.',
+            fieldErrors: { name: 'Destination name must be at most 80 characters.' },
+          },
+          400,
+        ),
+      )
+
+    const { wrapper } = await mountDashboard(adminUser)
+
+    await wrapper.find('.visit-actions .btn-ghost').trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-edit').trigger('click')
+    const personVisitedInput = wrapper.find('#editPersonVisited')
+    expect(personVisitedInput.attributes('maxlength')).toBe('120')
+    await personVisitedInput.setValue('A'.repeat(121))
+    await wrapper.find('.edit-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').text()).toContain(
+      'Person visited must be at most 120 characters.',
+    )
+    await wrapper.find('.btn-close').trigger('click')
+
+    const mainTabs = wrapper.findAll('.tab-btn')
+    await mainTabs[3]!.trigger('click')
+    await flushPromises()
+    const adminSubtabs = wrapper.findAll('.subtab-btn')
+    await adminSubtabs[1]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.find('.item-actions .btn-ghost').trigger('click')
+    const renameInput = wrapper.find('.edit-inline input')
+    expect(renameInput.attributes('maxlength')).toBe('80')
+    await renameInput.setValue('D'.repeat(81))
+    await wrapper.find('.edit-inline .btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Destination name must be at most 80 characters.')
     wrapper.unmount()
   })
 })
