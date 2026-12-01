@@ -136,50 +136,76 @@ const optionalSearchParam = (max: number) =>
     .optional()
     .transform((val) => (val && val.length > 0 ? val : undefined));
 
+const visitFilterShape = {
+  q: optionalSearchParam(120),
+  dateFrom: optionalSearchParam(10),
+  dateTo: optionalSearchParam(10),
+  tzOffsetMinutes: tzOffsetSchema,
+  purpose: z
+    .enum(purposes)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  destinationId: z.preprocess(
+    (val) => (val === "" || val === undefined ? undefined : val),
+    z.coerce.number().int().positive().optional(),
+  ),
+  personVisited: optionalSearchParam(120),
+  autoClosed: z
+    .enum(["true", "false"])
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+};
+
+function validateVisitDateRange(
+  data: { dateFrom?: string; dateTo?: string },
+  ctx: z.RefinementCtx,
+) {
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  if (data.dateFrom && !dateRegex.test(data.dateFrom)) {
+    ctx.addIssue({ code: "custom", path: ["dateFrom"], message: "Invalid start date." });
+  }
+  if (data.dateTo && !dateRegex.test(data.dateTo)) {
+    ctx.addIssue({ code: "custom", path: ["dateTo"], message: "Invalid end date." });
+  }
+  if (
+    data.dateFrom &&
+    data.dateTo &&
+    dateRegex.test(data.dateFrom) &&
+    dateRegex.test(data.dateTo) &&
+    data.dateFrom > data.dateTo
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["dateTo"],
+      message: "End date must be on or after start date.",
+    });
+  }
+}
+
+export const reportQuerySchema = z.object(visitFilterShape).superRefine(validateVisitDateRange);
+
+export type VisitFilterQuery = z.infer<typeof reportQuerySchema>;
+
 export const logbookQuerySchema = z
   .object({
-    q: optionalSearchParam(120),
-    dateFrom: optionalSearchParam(10),
-    dateTo: optionalSearchParam(10),
-    tzOffsetMinutes: tzOffsetSchema,
-    purpose: z
-      .enum(purposes)
-      .optional()
-      .or(z.literal("").transform(() => undefined)),
-    destinationId: z.preprocess(
-      (val) => (val === "" || val === undefined ? undefined : val),
-      z.coerce.number().int().positive().optional(),
-    ),
-    personVisited: optionalSearchParam(120),
-    autoClosed: z
-      .enum(["true", "false"])
-      .optional()
-      .or(z.literal("").transform(() => undefined)),
+    ...visitFilterShape,
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
   })
-  .superRefine((data, ctx) => {
-    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (data.dateFrom && !dateRegex.test(data.dateFrom)) {
-      ctx.addIssue({ code: "custom", path: ["dateFrom"], message: "Invalid start date." });
-    }
-    if (data.dateTo && !dateRegex.test(data.dateTo)) {
-      ctx.addIssue({ code: "custom", path: ["dateTo"], message: "Invalid end date." });
-    }
-    if (
-      data.dateFrom &&
-      data.dateTo &&
-      dateRegex.test(data.dateFrom) &&
-      dateRegex.test(data.dateTo) &&
-      data.dateFrom > data.dateTo
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["dateTo"],
-        message: "End date must be on or after start date.",
-      });
-    }
-  });
+  .superRefine(validateVisitDateRange);
+
+export function readVisitFilterQuery(getParam: (key: string) => string | undefined) {
+  return {
+    q: getParam("q"),
+    dateFrom: getParam("dateFrom"),
+    dateTo: getParam("dateTo"),
+    tzOffsetMinutes: getParam("tzOffsetMinutes"),
+    purpose: getParam("purpose"),
+    destinationId: getParam("destinationId"),
+    personVisited: getParam("personVisited"),
+    autoClosed: getParam("autoClosed"),
+  };
+}
 
 export function extractFieldErrors(error: z.ZodError): Record<string, string> {
   const fieldErrors: Record<string, string> = {};

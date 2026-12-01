@@ -53,7 +53,7 @@ Every feature the system must have, taken from the functional requirements (FR-0
 ## Dashboard and reports
 
 - [x] **FR-21:** The dashboard shows today's visit count, current active visitors, recent visits, and visits per destination and per purpose.
-- [ ] **FR-22:** Admins can generate a report for a date range and filters, view it on screen, and export it as CSV or PDF.
+- [x] **FR-22:** Admins can generate a report for a date range and filters, view it on screen, and export it as CSV or PDF.
 
 ## Administration
 

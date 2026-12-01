@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import AdminPanel from '@/components/staff/AdminPanel.vue'
 import DashboardSummaryPanel from '@/components/staff/DashboardSummaryPanel.vue'
 import LogbookPanel from '@/components/staff/LogbookPanel.vue'
+import ReportsPanel from '@/components/staff/ReportsPanel.vue'
 import VisitDetailModal from '@/components/staff/VisitDetailModal.vue'
 import { ApiError } from '@/lib/api-client'
 import { verifyStaffSession } from '@/lib/auth-api'
@@ -40,7 +41,7 @@ const optionsError = ref('')
 const actionNotice = ref('')
 const manualError = ref('')
 const checkingOutVisitId = ref<number | null>(null)
-const activeTab = ref<'gate' | 'dashboard' | 'logbook' | 'admin'>('gate')
+const activeTab = ref<'gate' | 'dashboard' | 'logbook' | 'reports' | 'admin'>('gate')
 const selectedVisitId = ref<number | null>(null)
 const workspaceRefreshKey = ref(0)
 
@@ -480,6 +481,15 @@ async function handleVisitMutated(message: string) {
           v-if="auth.user?.role === 'admin'"
           type="button"
           class="tab-btn"
+          :class="{ active: activeTab === 'reports' }"
+          @click="activeTab = 'reports'"
+        >
+          Reports
+        </button>
+        <button
+          v-if="auth.user?.role === 'admin'"
+          type="button"
+          class="tab-btn"
           :class="{ active: activeTab === 'admin' }"
           @click="activeTab = 'admin'"
         >
@@ -816,6 +826,15 @@ async function handleVisitMutated(message: string) {
         @session-expired="handleExpiredSession"
       />
 
+      <ReportsPanel
+        v-else-if="sessionVerified && activeTab === 'reports' && auth.user?.role === 'admin'"
+        :purposes="purposes"
+        :destinations="destinations"
+        :refresh-key="workspaceRefreshKey"
+        @open-visit="selectedVisitId = $event"
+        @session-expired="handleExpiredSession"
+      />
+
       <AdminPanel
         v-else-if="sessionVerified && activeTab === 'admin' && auth.user?.role === 'admin'"
         :current-user-id="auth.user.id"
@@ -836,7 +855,7 @@ async function handleVisitMutated(message: string) {
       />
 
       <p v-if="sessionVerified && auth.user?.role === 'admin'" class="admin-note">
-        <strong>Upcoming tools:</strong> Reports (CSV/PDF export) and scheduled auto-close / 1-year
+        <strong>Upcoming tools:</strong> Scheduled auto-close at closing time and 1-year
         anonymization jobs.
       </p>
     </main>

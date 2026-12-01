@@ -34,6 +34,7 @@ import {
 } from "../lib/visits";
 import { requireAuth, requireRole, requireSameOrigin } from "../middleware/auth";
 import type { AppEnv } from "../types";
+import { adminReportsRoutes } from "./admin-reports";
 
 const CLOSING_TIME_KEY = "closing_time";
 const DEFAULT_CLOSING_TIME = "17:00";
@@ -87,6 +88,8 @@ function parseAuditDetails(raw: string | null): unknown {
 export const adminRoutes = new Hono<AppEnv>();
 
 adminRoutes.use("*", requireSameOrigin, requireAuth, requireRole("admin"));
+
+adminRoutes.route("/reports", adminReportsRoutes);
 
 adminRoutes.get("/session", (c) => {
   return c.json({ user: c.get("authUser") });

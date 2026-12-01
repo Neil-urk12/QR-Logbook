@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, notInArray, sql, type SQL } from "drizzle-orm";
 import {
   destinations,
   gateCodes,
@@ -9,6 +9,10 @@ import {
   type Database,
 } from "../db";
 import { generateToken, nowTimestamp, OTHER_DESTINATION_NAME, PURPOSE_LABELS } from "./tokens";
+import type { VisitFilterQuery } from "./visit-validation";
+
+// SQLite limits host parameters per query (default 999); chunk IN(...) lists safely below it.
+const IN_ARRAY_CHUNK_SIZE = 400;
 
 export function parseLocalDateBounds(dateStr: string, tzOffsetMinutes: number) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
@@ -56,14 +60,16 @@ export async function loadStaffUsersMap(db: Database, userIds: Array<number | nu
     new Set(userIds.filter((id): id is number => typeof id === "number" && id > 0)),
   );
   const map = new Map<number, { id: number; fullName: string; username: string }>();
-  if (ids.length === 0) return map;
 
-  const rows = await db
-    .select({ id: users.id, fullName: users.fullName, username: users.username })
-    .from(users)
-    .where(inArray(users.id, ids));
-  for (const row of rows) {
-    map.set(row.id, row);
+  for (let i = 0; i < ids.length; i += IN_ARRAY_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + IN_ARRAY_CHUNK_SIZE);
+    const rows = await db
+      .select({ id: users.id, fullName: users.fullName, username: users.username })
+      .from(users)
+      .where(inArray(users.id, chunk));
+    for (const row of rows) {
+      map.set(row.id, row);
+    }
   }
   return map;
 }
@@ -76,14 +82,16 @@ export async function loadGuardianNamesMap(
     new Set(guardianIds.filter((id): id is number => typeof id === "number" && id > 0)),
   );
   const map = new Map<number, string>();
-  if (ids.length === 0) return map;
 
-  const rows = await db
-    .select({ id: visits.id, fullName: visits.fullName, anonymizedAt: visits.anonymizedAt })
-    .from(visits)
-    .where(inArray(visits.id, ids));
-  for (const row of rows) {
-    map.set(row.id, displayVisitorName(row.fullName, row.anonymizedAt));
+  for (let i = 0; i < ids.length; i += IN_ARRAY_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + IN_ARRAY_CHUNK_SIZE);
+    const rows = await db
+      .select({ id: visits.id, fullName: visits.fullName, anonymizedAt: visits.anonymizedAt })
+      .from(visits)
+      .where(inArray(visits.id, chunk));
+    for (const row of rows) {
+      map.set(row.id, displayVisitorName(row.fullName, row.anonymizedAt));
+    }
   }
   return map;
 }
@@ -136,25 +144,147 @@ export async function listActiveDestinations(db: Database) {
 
 export async function loadVisitDestinationsMap(db: Database, visitIds: number[]) {
   const map = new Map<number, Array<{ id: number; name: string; otherText: string | null }>>();
-  if (visitIds.length === 0) return map;
+  for (let i = 0; i < visitIds.length; i += IN_ARRAY_CHUNK_SIZE) {
+    const chunk = visitIds.slice(i, i + IN_ARRAY_CHUNK_SIZE);
+    const rows = await db
+      .select({
+        visitId: visitDestinations.visitId,
+        id: destinations.id,
+        name: destinations.name,
+        otherText: visitDestinations.otherText,
+      })
+      .from(visitDestinations)
+      .innerJoin(destinations, eq(visitDestinations.destinationId, destinations.id))
+      .where(inArray(visitDestinations.visitId, chunk));
 
-  const rows = await db
-    .select({
-      visitId: visitDestinations.visitId,
-      id: destinations.id,
-      name: destinations.name,
-      otherText: visitDestinations.otherText,
-    })
-    .from(visitDestinations)
-    .innerJoin(destinations, eq(visitDestinations.destinationId, destinations.id))
-    .where(inArray(visitDestinations.visitId, visitIds));
-
-  for (const row of rows) {
-    const list = map.get(row.visitId) ?? [];
-    list.push({ id: row.id, name: row.name, otherText: row.otherText });
-    map.set(row.visitId, list);
+    for (const row of rows) {
+      const list = map.get(row.visitId) ?? [];
+      list.push({ id: row.id, name: row.name, otherText: row.otherText });
+      map.set(row.visitId, list);
+    }
   }
   return map;
+}
+
+export function buildVisitFilterWhere(
+  db: Database,
+  query: VisitFilterQuery,
+): { ok: true; whereExpr: SQL | undefined } | { ok: false; field: "dateFrom" | "dateTo"; error: string } {
+  const conditions: SQL[] = [];
+
+  if (query.q) {
+    const escaped = escapeLikePattern(query.q);
+    conditions.push(sql`LOWER(${visits.fullName}) LIKE LOWER(${`%${escaped}%`}) ESCAPE '\\'`);
+  }
+
+  if (query.dateFrom) {
+    const bounds = parseLocalDateBounds(query.dateFrom, query.tzOffsetMinutes);
+    if (!bounds) {
+      return { ok: false, field: "dateFrom", error: "Invalid start date." };
+    }
+    conditions.push(gte(visits.checkedInAt, bounds.start));
+  }
+
+  if (query.dateTo) {
+    const bounds = parseLocalDateBounds(query.dateTo, query.tzOffsetMinutes);
+    if (!bounds) {
+      return { ok: false, field: "dateTo", error: "Invalid end date." };
+    }
+    conditions.push(lt(visits.checkedInAt, bounds.endExclusive));
+  }
+
+  if (query.purpose) {
+    conditions.push(eq(visits.purpose, query.purpose));
+  }
+
+  if (query.personVisited) {
+    const escaped = escapeLikePattern(query.personVisited);
+    conditions.push(sql`LOWER(${visits.personVisited}) LIKE LOWER(${`%${escaped}%`}) ESCAPE '\\'`);
+  }
+
+  if (query.autoClosed === "true") {
+    conditions.push(eq(visits.autoClosed, true));
+  } else if (query.autoClosed === "false") {
+    conditions.push(eq(visits.autoClosed, false));
+  }
+
+  if (query.destinationId) {
+    conditions.push(
+      inArray(
+        visits.id,
+        db
+          .select({ visitId: visitDestinations.visitId })
+          .from(visitDestinations)
+          .where(eq(visitDestinations.destinationId, query.destinationId)),
+      ),
+    );
+  }
+
+  return {
+    ok: true,
+    whereExpr: conditions.length > 0 ? and(...conditions) : undefined,
+  };
+}
+
+export async function queryFilteredVisitRows(
+  db: Database,
+  whereExpr: SQL | undefined,
+  options: { limit: number; offset?: number },
+) {
+  const rows = await db
+    .select({
+      id: visits.id,
+      fullName: visits.fullName,
+      contactNumber: visits.contactNumber,
+      purpose: visits.purpose,
+      purposeOther: visits.purposeOther,
+      personVisited: visits.personVisited,
+      accompaniedByVisitId: visits.accompaniedByVisitId,
+      entryMethod: visits.entryMethod,
+      checkedInAt: visits.checkedInAt,
+      checkedOutAt: visits.checkedOutAt,
+      autoClosed: visits.autoClosed,
+      anonymizedAt: visits.anonymizedAt,
+    })
+    .from(visits)
+    .where(whereExpr)
+    .orderBy(desc(visits.checkedInAt), desc(visits.id))
+    .limit(options.limit)
+    .offset(options.offset ?? 0);
+
+  const [destMap, guardianMap] = await Promise.all([
+    loadVisitDestinationsMap(
+      db,
+      rows.map((row) => row.id),
+    ),
+    loadGuardianNamesMap(
+      db,
+      rows.map((row) => row.accompaniedByVisitId),
+    ),
+  ]);
+
+  return rows.map((row) => {
+    const isAnonymized = row.anonymizedAt !== null;
+    return {
+      id: row.id,
+      fullName: displayVisitorName(row.fullName, row.anonymizedAt),
+      isAnonymized,
+      contactNumber: isAnonymized ? null : row.contactNumber,
+      purpose: row.purpose,
+      purposeLabel: PURPOSE_LABELS[row.purpose],
+      purposeOther: row.purposeOther,
+      destinations: destMap.get(row.id) ?? [],
+      personVisited: isAnonymized ? null : row.personVisited,
+      entryMethod: row.entryMethod,
+      checkedInAt: row.checkedInAt.toISOString(),
+      checkedOutAt: row.checkedOutAt ? row.checkedOutAt.toISOString() : null,
+      autoClosed: row.autoClosed,
+      accompaniedByVisitId: row.accompaniedByVisitId,
+      guardianName: row.accompaniedByVisitId
+        ? (guardianMap.get(row.accompaniedByVisitId) ?? null)
+        : null,
+    };
+  });
 }
 
 export async function validateAndNormalizeDestinations(

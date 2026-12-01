@@ -1,5 +1,10 @@
-import { requestJson } from './api-client'
+import { parseApiError, requestJson } from './api-client'
 import type { VisitDestinationSummary } from './public-api'
+import {
+  buildVisitFilterSearchParams,
+  type LogbookVisit,
+  type VisitFilterParams,
+} from './staff-api'
 
 export interface AdminStaffUser {
   id: number
@@ -76,6 +81,23 @@ export interface AdminVisitUpdatePayload {
   personVisited?: string | null
   checkedInAt: string
   checkedOutAt: string | null
+}
+
+export interface AdminReportSummary {
+  totalCount: number
+  activeCount: number
+  checkedOutCount: number
+  autoClosedCount: number
+  anonymizedCount: number
+  byDestination: Array<{ destinationId: number; name: string; count: number }>
+  byPurpose: Array<{ purpose: string; label: string; count: number }>
+}
+
+export interface AdminReportResponse {
+  summary: AdminReportSummary
+  visits: LogbookVisit[]
+  truncated: boolean
+  rowLimit: number
 }
 
 export async function fetchAdminUsers(): Promise<AdminStaffUser[]> {
@@ -193,4 +215,47 @@ export function deleteVisitAsAdmin(
   return requestJson<{ ok: boolean; deletedVisitId: number }>(`/api/admin/visits/${visitId}`, {
     method: 'DELETE',
   })
+}
+
+export function fetchAdminReport(filters: VisitFilterParams = {}): Promise<AdminReportResponse> {
+  const params = buildVisitFilterSearchParams(filters)
+  return requestJson<AdminReportResponse>(`/api/admin/reports?${params.toString()}`)
+}
+
+export interface CsvExportResult {
+  truncated: boolean
+  rowLimit: number | null
+}
+
+export async function downloadAdminReportCsv(
+  filters: VisitFilterParams = {},
+): Promise<CsvExportResult> {
+  const params = buildVisitFilterSearchParams(filters)
+  const response = await fetch(`/api/admin/reports/csv?${params.toString()}`)
+  if (!response.ok) {
+    throw await parseApiError(response)
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const filenameMatch = /filename="([^"]+)"/.exec(disposition)
+  const filename = filenameMatch?.[1] ?? 'visitor-report.csv'
+  const truncated = response.headers.get('x-report-truncated') === 'true'
+  const parsedLimit = Number(response.headers.get('x-report-row-limit'))
+  const rowLimit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : null
+
+  const blob = await response.blob()
+  const objectUrl = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = objectUrl
+    link.download = filename
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+
+  return { truncated, rowLimit }
 }

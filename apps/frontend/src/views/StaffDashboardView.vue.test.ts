@@ -805,8 +805,8 @@ describe('StaffDashboardView', () => {
       const { wrapper } = await mountDashboard(adminUser)
 
       const mainTabs = wrapper.findAll('.tab-btn')
-      expect(mainTabs).toHaveLength(4)
-      await mainTabs[3]!.trigger('click')
+      expect(mainTabs).toHaveLength(5)
+      await mainTabs[4]!.trigger('click')
       await flushPromises()
 
       // Accounts
@@ -1054,7 +1054,7 @@ describe('StaffDashboardView', () => {
     await wrapper.find('.btn-close').trigger('click')
 
     const mainTabs = wrapper.findAll('.tab-btn')
-    await mainTabs[3]!.trigger('click')
+    await mainTabs[4]!.trigger('click')
     await flushPromises()
     const adminSubtabs = wrapper.findAll('.subtab-btn')
     await adminSubtabs[1]!.trigger('click')
@@ -1067,6 +1067,345 @@ describe('StaffDashboardView', () => {
     await wrapper.find('.edit-inline .btn-primary').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Destination name must be at most 80 characters.')
+    wrapper.unmount()
+  })
+
+  it('lets admins filter reports, preview summaries, export CSV, and print PDF (FR-22)', async () => {
+    const printSpy = vi.fn()
+    const originalPrint = window.print
+    window.print = printSpy
+
+    const createUrlSpy = vi.fn(() => 'blob:mock-report')
+    const revokeUrlSpy = vi.fn()
+    const originalCreateObjectURL = URL.createObjectURL
+    const originalRevokeObjectURL = URL.revokeObjectURL
+    URL.createObjectURL = createUrlSpy
+    URL.revokeObjectURL = revokeUrlSpy
+
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ user: adminUser }))
+      .mockResolvedValueOnce(jsonResponse(sampleOptions))
+      .mockResolvedValueOnce(jsonResponse({ visits: [] }))
+      // Initial report load
+      .mockResolvedValueOnce(
+        jsonResponse({
+          summary: {
+            totalCount: 2,
+            activeCount: 1,
+            checkedOutCount: 1,
+            autoClosedCount: 0,
+            anonymizedCount: 1,
+            byDestination: [{ destinationId: 1, name: 'Cashier', count: 2 }],
+            byPurpose: [{ purpose: 'payment', label: 'Payment', count: 2 }],
+          },
+          visits: [
+            {
+              id: 21,
+              fullName: 'Elena Cruz',
+              isAnonymized: false,
+              contactNumber: '09171234567',
+              purpose: 'payment',
+              purposeLabel: 'Payment',
+              purposeOther: null,
+              destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+              personVisited: null,
+              entryMethod: 'qr',
+              checkedInAt: '2026-11-28T01:12:00.000Z',
+              checkedOutAt: null,
+              autoClosed: false,
+              accompaniedByVisitId: null,
+              guardianName: null,
+            },
+            {
+              id: 20,
+              fullName: 'Anonymized visitor',
+              isAnonymized: true,
+              contactNumber: null,
+              purpose: 'payment',
+              purposeLabel: 'Payment',
+              purposeOther: null,
+              destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+              personVisited: null,
+              entryMethod: 'qr',
+              checkedInAt: '2025-10-01T01:00:00.000Z',
+              checkedOutAt: '2025-10-01T02:00:00.000Z',
+              autoClosed: false,
+              accompaniedByVisitId: null,
+              guardianName: null,
+            },
+          ],
+          truncated: false,
+          rowLimit: 500,
+        }),
+      )
+      // Filtered report load
+      .mockResolvedValueOnce(
+        jsonResponse({
+          summary: {
+            totalCount: 1,
+            activeCount: 1,
+            checkedOutCount: 0,
+            autoClosedCount: 0,
+            anonymizedCount: 0,
+            byDestination: [{ destinationId: 1, name: 'Cashier', count: 1 }],
+            byPurpose: [{ purpose: 'payment', label: 'Payment', count: 1 }],
+          },
+          visits: [
+            {
+              id: 21,
+              fullName: 'Elena Cruz',
+              isAnonymized: false,
+              contactNumber: '09171234567',
+              purpose: 'payment',
+              purposeLabel: 'Payment',
+              purposeOther: null,
+              destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+              personVisited: null,
+              entryMethod: 'qr',
+              checkedInAt: '2026-11-28T01:12:00.000Z',
+              checkedOutAt: null,
+              autoClosed: false,
+              accompaniedByVisitId: null,
+              guardianName: null,
+            },
+          ],
+          truncated: false,
+          rowLimit: 500,
+        }),
+      )
+      // CSV export download (truncated)
+      .mockResolvedValueOnce(
+        new Response('Visit ID,Visitor Name\r\n21,Elena Cruz\r\n', {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="visitor-report-2026-11-28_to_2026-11-28.csv"',
+            'X-Report-Truncated': 'true',
+            'X-Report-Row-Limit': '5000',
+          },
+        }),
+      )
+
+    try {
+      const { wrapper } = await mountDashboard(adminUser)
+
+      const mainTabs = wrapper.findAll('.tab-btn')
+      expect(mainTabs.map((b) => b.text())).toEqual([
+        'Gate desk',
+        'Dashboard',
+        'Logbook',
+        'Reports',
+        'Admin',
+      ])
+      await mainTabs[3]!.trigger('click')
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Visitor Logbook Report')
+      expect(wrapper.text()).toContain('2 matching visits (1 anonymized)')
+      expect(wrapper.text()).toContain('Anonymized visitor')
+
+      await wrapper.find('#reportDateFrom').setValue('2026-11-28')
+      await wrapper.find('#reportDateTo').setValue('2026-11-28')
+      await wrapper.find('#reportPurpose').setValue('payment')
+      await wrapper.find('.filter-form').trigger('submit')
+      await flushPromises()
+
+      const reportUrl = String(fetchMock.mock.calls[4]?.[0] ?? '')
+      expect(reportUrl).toContain('/api/admin/reports?')
+      expect(reportUrl).toContain('dateFrom=2026-11-28')
+      expect(reportUrl).toContain('dateTo=2026-11-28')
+      expect(reportUrl).toContain('purpose=payment')
+      expect(wrapper.text()).toContain('1 matching visit')
+      expect(wrapper.text()).not.toContain('Anonymized visitor')
+
+      const exportButtons = wrapper.findAll('.export-actions button')
+      await exportButtons[0]!.trigger('click')
+      await flushPromises()
+
+      const csvUrl = String(fetchMock.mock.calls[5]?.[0] ?? '')
+      expect(csvUrl).toContain('/api/admin/reports/csv?')
+      expect(csvUrl).toContain('dateFrom=2026-11-28')
+      expect(createUrlSpy).toHaveBeenCalledTimes(1)
+      expect(anchorClickSpy).toHaveBeenCalledTimes(1)
+      expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-report')
+      expect(wrapper.text()).toContain(
+        'CSV export reached the 5,000-row limit; narrow your filters to export older records.',
+      )
+
+      await exportButtons[1]!.trigger('click')
+      expect(printSpy).toHaveBeenCalledTimes(1)
+
+      wrapper.unmount()
+    } finally {
+      window.print = originalPrint
+      URL.createObjectURL = originalCreateObjectURL
+      URL.revokeObjectURL = originalRevokeObjectURL
+      anchorClickSpy.mockRestore()
+    }
+  })
+
+  it('preserves report filters across modal edits, resets filters, and handles 400/401 errors', async () => {
+    const filteredReportUrlCalls: string[] = []
+    let visitName = 'Elena Cruz'
+    let failReportWith: { status: number; body: Record<string, unknown> } | null = null
+    let failCsvWith: { status: number; body: Record<string, unknown> } | null = null
+
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      const method = init?.method ?? 'GET'
+
+      if (url === '/api/staff/session') return jsonResponse({ user: adminUser })
+      if (url === '/api/staff/visit-options') return jsonResponse(sampleOptions)
+      if (url === '/api/staff/visits/active') return jsonResponse({ visits: [] })
+
+      if (url.startsWith('/api/admin/reports/csv')) {
+        if (failCsvWith) return jsonResponse(failCsvWith.body, failCsvWith.status)
+        return jsonResponse({}, 200)
+      }
+
+      if (url.startsWith('/api/admin/reports')) {
+        filteredReportUrlCalls.push(url)
+        if (failReportWith) return jsonResponse(failReportWith.body, failReportWith.status)
+        return jsonResponse({
+          summary: {
+            totalCount: 1,
+            activeCount: 1,
+            checkedOutCount: 0,
+            autoClosedCount: 0,
+            anonymizedCount: 0,
+            byDestination: [{ destinationId: 1, name: 'Cashier', count: 1 }],
+            byPurpose: [{ purpose: 'payment', label: 'Payment', count: 1 }],
+          },
+          visits: [
+            {
+              id: 21,
+              fullName: visitName,
+              isAnonymized: false,
+              contactNumber: '09171234567',
+              purpose: 'payment',
+              purposeLabel: 'Payment',
+              purposeOther: null,
+              destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+              personVisited: null,
+              entryMethod: 'qr',
+              checkedInAt: '2026-11-28T01:12:00.000Z',
+              checkedOutAt: null,
+              autoClosed: false,
+              accompaniedByVisitId: null,
+              guardianName: null,
+            },
+          ],
+          truncated: false,
+          rowLimit: 500,
+        })
+      }
+
+      if (url === '/api/staff/visits/21' && method === 'GET') {
+        return jsonResponse({
+          visit: {
+            id: 21,
+            fullName: visitName,
+            isAnonymized: false,
+            contactNumber: '09171234567',
+            purpose: 'payment',
+            purposeLabel: 'Payment',
+            purposeOther: null,
+            destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+            personVisited: null,
+            entryMethod: 'qr',
+            registeredBy: null,
+            checkedInAt: '2026-11-28T01:12:00.000Z',
+            checkedOutAt: null,
+            checkedOutBy: null,
+            autoClosed: false,
+            anonymizedAt: null,
+            guardian: null,
+            children: [],
+          },
+        })
+      }
+
+      if (url === '/api/admin/visits/21' && method === 'PATCH') {
+        visitName = 'Elena Cruz-Edited'
+        return jsonResponse({
+          visit: {
+            id: 21,
+            fullName: visitName,
+            destinations: [{ id: 1, name: 'Cashier', otherText: null }],
+          },
+        })
+      }
+
+      throw new Error(`Unexpected fetch: ${method} ${url}`)
+    })
+
+    const { wrapper, router } = await mountDashboard(adminUser)
+    await wrapper.findAll('.tab-btn')[3]!.trigger('click')
+    await flushPromises()
+
+    // Apply filters.
+    await wrapper.find('#reportDateFrom').setValue('2026-11-28')
+    await wrapper.find('#reportPurpose').setValue('payment')
+    await wrapper.find('.filter-form').trigger('submit')
+    await flushPromises()
+
+    // Open VisitDetailModal from ReportsPanel and save an edit.
+    await wrapper.find('.visit-link').trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-edit').trigger('click')
+    await wrapper.find('#editFullName').setValue('Elena Cruz-Edited')
+    await wrapper.find('.edit-form').trigger('submit')
+    await flushPromises()
+    await wrapper.find('.btn-close').trigger('click')
+
+    // Filters remain intact in inputs and in the refresh call after modal edit.
+    expect((wrapper.find('#reportDateFrom').element as HTMLInputElement).value).toBe('2026-11-28')
+    expect((wrapper.find('#reportPurpose').element as HTMLSelectElement).value).toBe('payment')
+    const refreshCall = filteredReportUrlCalls.at(-1) ?? ''
+    expect(refreshCall).toContain('dateFrom=2026-11-28')
+    expect(refreshCall).toContain('purpose=payment')
+    expect(wrapper.text()).toContain('Elena Cruz-Edited')
+
+    // CSV 400 error shows export error alert.
+    failCsvWith = { status: 400, body: { error: 'Invalid date range for CSV.' } }
+    await wrapper.findAll('.export-actions button')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Invalid date range for CSV.')
+    failCsvWith = null
+
+    // Reset clears filters and reloads unfiltered report.
+    await wrapper.find('.filter-actions .btn-ghost').trigger('click')
+    await flushPromises()
+    expect((wrapper.find('#reportDateFrom').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.find('#reportPurpose').element as HTMLSelectElement).value).toBe('')
+    const resetCall = filteredReportUrlCalls.at(-1) ?? ''
+    expect(resetCall).not.toContain('dateFrom=')
+    expect(resetCall).not.toContain('purpose=')
+
+    // 400 field error surfaces on report generation failure.
+    failReportWith = {
+      status: 400,
+      body: {
+        error: 'Invalid report filter parameters.',
+        fieldErrors: { dateTo: 'End date must be on or after start date.' },
+      },
+    }
+    await wrapper.find('.filter-form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('End date must be on or after start date.')
+
+    // 401 expires session and redirects to /login.
+    failReportWith = { status: 401, body: { error: 'Sign in required.' } }
+    await wrapper.find('.filter-form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.reason).toBe('expired')
+
     wrapper.unmount()
   })
 })

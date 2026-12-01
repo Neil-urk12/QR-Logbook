@@ -16,27 +16,36 @@ export class ApiError extends Error {
   }
 }
 
-export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init)
+export async function parseApiError(response: Response): Promise<ApiError> {
   let body: Record<string, unknown> = {}
   try {
     body = (await response.json()) as Record<string, unknown>
   } catch {
     body = {}
   }
+  const message =
+    typeof body.error === 'string'
+      ? body.error
+      : 'Unable to complete this request. Please try again.'
+  const code = typeof body.code === 'string' ? body.code : undefined
+  const rawFieldErrors =
+    body.fieldErrors && typeof body.fieldErrors === 'object'
+      ? (body.fieldErrors as Record<string, string>)
+      : {}
+  return new ApiError(message, response.status, code, rawFieldErrors)
+}
 
+export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init)
   if (!response.ok) {
-    const message =
-      typeof body.error === 'string'
-        ? body.error
-        : 'Unable to complete this request. Please try again.'
-    const code = typeof body.code === 'string' ? body.code : undefined
-    const rawFieldErrors =
-      body.fieldErrors && typeof body.fieldErrors === 'object'
-        ? (body.fieldErrors as Record<string, string>)
-        : {}
-    throw new ApiError(message, response.status, code, rawFieldErrors)
+    throw await parseApiError(response)
   }
 
+  let body: Record<string, unknown> = {}
+  try {
+    body = (await response.json()) as Record<string, unknown>
+  } catch {
+    body = {}
+  }
   return body as T
 }

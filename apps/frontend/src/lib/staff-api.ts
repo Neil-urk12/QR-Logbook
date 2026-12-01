@@ -92,7 +92,7 @@ export interface DashboardSummary {
   recentVisits: DashboardVisitItem[]
 }
 
-export interface LogbookFilters {
+export interface VisitFilterParams {
   q?: string
   dateFrom?: string
   dateTo?: string
@@ -100,6 +100,9 @@ export interface LogbookFilters {
   destinationId?: number | ''
   personVisited?: string
   autoClosed?: '' | 'true' | 'false'
+}
+
+export interface LogbookFilters extends VisitFilterParams {
   page?: number
   pageSize?: number
 }
@@ -173,7 +176,7 @@ export function fetchDashboardSummary(): Promise<DashboardSummary> {
   return requestJson<DashboardSummary>(`/api/staff/dashboard?${params.toString()}`)
 }
 
-export function fetchLogbookVisits(filters: LogbookFilters = {}): Promise<LogbookResponse> {
+export function buildVisitFilterSearchParams(filters: VisitFilterParams = {}): URLSearchParams {
   const params = new URLSearchParams({
     tzOffsetMinutes: String(new Date().getTimezoneOffset()),
   })
@@ -184,6 +187,11 @@ export function fetchLogbookVisits(filters: LogbookFilters = {}): Promise<Logboo
   if (filters.destinationId) params.set('destinationId', String(filters.destinationId))
   if (filters.personVisited?.trim()) params.set('personVisited', filters.personVisited.trim())
   if (filters.autoClosed) params.set('autoClosed', filters.autoClosed)
+  return params
+}
+
+export function fetchLogbookVisits(filters: LogbookFilters = {}): Promise<LogbookResponse> {
+  const params = buildVisitFilterSearchParams(filters)
   if (filters.page) params.set('page', String(filters.page))
   if (filters.pageSize) params.set('pageSize', String(filters.pageSize))
   return requestJson<LogbookResponse>(`/api/staff/visits?${params.toString()}`)

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, lt } from "drizzle-orm";
 import { Hono } from "hono";
 import { createDb, destinations, visitDestinations, visits } from "../db";
 import { parseJsonBody } from "../lib/http";
@@ -7,19 +7,20 @@ import {
   extractFieldErrors,
   logbookQuerySchema,
   manualCheckInSchema,
+  readVisitFilterQuery,
   tzOffsetSchema,
 } from "../lib/visit-validation";
 import {
+  buildVisitFilterWhere,
   checkOutVisitsWithChildren,
   createVisitRecord,
   currentLocalDayBounds,
   displayVisitorName,
-  escapeLikePattern,
   listActiveDestinations,
   loadGuardianNamesMap,
   loadStaffUsersMap,
   loadVisitDestinationsMap,
-  parseLocalDateBounds,
+  queryFilteredVisitRows,
   serializePurposes,
   validateAndNormalizeDestinations,
 } from "../lib/visits";
@@ -217,14 +218,7 @@ staffRoutes.get("/visits/active", async (c) => {
 
 staffRoutes.get("/visits", async (c) => {
   const parsed = logbookQuerySchema.safeParse({
-    q: c.req.query("q"),
-    dateFrom: c.req.query("dateFrom"),
-    dateTo: c.req.query("dateTo"),
-    tzOffsetMinutes: c.req.query("tzOffsetMinutes"),
-    purpose: c.req.query("purpose"),
-    destinationId: c.req.query("destinationId"),
-    personVisited: c.req.query("personVisited"),
-    autoClosed: c.req.query("autoClosed"),
+    ...readVisitFilterQuery((key) => c.req.query(key)),
     page: c.req.query("page"),
     pageSize: c.req.query("pageSize"),
   });
@@ -241,108 +235,25 @@ staffRoutes.get("/visits", async (c) => {
   }
 
   const query = parsed.data;
-  const conditions: SQL[] = [];
-
-  if (query.q) {
-    const escaped = escapeLikePattern(query.q);
-    conditions.push(sql`LOWER(${visits.fullName}) LIKE LOWER(${`%${escaped}%`}) ESCAPE '\\'`);
-  }
-
-  if (query.dateFrom) {
-    const bounds = parseLocalDateBounds(query.dateFrom, query.tzOffsetMinutes);
-    if (!bounds) {
-      return c.json(
-        {
-          code: "VALIDATION_ERROR",
-          error: "Invalid start date.",
-          fieldErrors: { dateFrom: "Invalid start date." },
-        },
-        400,
-      );
-    }
-    conditions.push(gte(visits.checkedInAt, bounds.start));
-  }
-
-  if (query.dateTo) {
-    const bounds = parseLocalDateBounds(query.dateTo, query.tzOffsetMinutes);
-    if (!bounds) {
-      return c.json(
-        {
-          code: "VALIDATION_ERROR",
-          error: "Invalid end date.",
-          fieldErrors: { dateTo: "Invalid end date." },
-        },
-        400,
-      );
-    }
-    conditions.push(lt(visits.checkedInAt, bounds.endExclusive));
-  }
-
-  if (query.purpose) {
-    conditions.push(eq(visits.purpose, query.purpose));
-  }
-
-  if (query.personVisited) {
-    const escaped = escapeLikePattern(query.personVisited);
-    conditions.push(sql`LOWER(${visits.personVisited}) LIKE LOWER(${`%${escaped}%`}) ESCAPE '\\'`);
-  }
-
-  if (query.autoClosed === "true") {
-    conditions.push(eq(visits.autoClosed, true));
-  } else if (query.autoClosed === "false") {
-    conditions.push(eq(visits.autoClosed, false));
-  }
-
   const db = createDb(c.env);
-
-  if (query.destinationId) {
-    conditions.push(
-      inArray(
-        visits.id,
-        db
-          .select({ visitId: visitDestinations.visitId })
-          .from(visitDestinations)
-          .where(eq(visitDestinations.destinationId, query.destinationId)),
-      ),
+  const filterResult = buildVisitFilterWhere(db, query);
+  if (!filterResult.ok) {
+    return c.json(
+      {
+        code: "VALIDATION_ERROR",
+        error: filterResult.error,
+        fieldErrors: { [filterResult.field]: filterResult.error },
+      },
+      400,
     );
   }
 
-  const whereExpr = conditions.length > 0 ? and(...conditions) : undefined;
+  const whereExpr = filterResult.whereExpr;
   const offset = (query.page - 1) * query.pageSize;
 
-  const [countRows, rows] = await Promise.all([
+  const [countRows, serializedVisits] = await Promise.all([
     db.select({ total: count() }).from(visits).where(whereExpr),
-    db
-      .select({
-        id: visits.id,
-        fullName: visits.fullName,
-        contactNumber: visits.contactNumber,
-        purpose: visits.purpose,
-        purposeOther: visits.purposeOther,
-        personVisited: visits.personVisited,
-        accompaniedByVisitId: visits.accompaniedByVisitId,
-        entryMethod: visits.entryMethod,
-        checkedInAt: visits.checkedInAt,
-        checkedOutAt: visits.checkedOutAt,
-        autoClosed: visits.autoClosed,
-        anonymizedAt: visits.anonymizedAt,
-      })
-      .from(visits)
-      .where(whereExpr)
-      .orderBy(desc(visits.checkedInAt), desc(visits.id))
-      .limit(query.pageSize)
-      .offset(offset),
-  ]);
-
-  const [destMap, guardianMap] = await Promise.all([
-    loadVisitDestinationsMap(
-      db,
-      rows.map((row) => row.id),
-    ),
-    loadGuardianNamesMap(
-      db,
-      rows.map((row) => row.accompaniedByVisitId),
-    ),
+    queryFilteredVisitRows(db, whereExpr, { limit: query.pageSize, offset }),
   ]);
 
   const total = Number(countRows[0]?.total ?? 0);
@@ -351,25 +262,7 @@ staffRoutes.get("/visits", async (c) => {
     total,
     page: query.page,
     pageSize: query.pageSize,
-    visits: rows.map((row) => ({
-      id: row.id,
-      fullName: displayVisitorName(row.fullName, row.anonymizedAt),
-      isAnonymized: row.anonymizedAt !== null,
-      contactNumber: row.contactNumber,
-      purpose: row.purpose,
-      purposeLabel: PURPOSE_LABELS[row.purpose],
-      purposeOther: row.purposeOther,
-      destinations: destMap.get(row.id) ?? [],
-      personVisited: row.personVisited,
-      entryMethod: row.entryMethod,
-      checkedInAt: row.checkedInAt.toISOString(),
-      checkedOutAt: row.checkedOutAt ? row.checkedOutAt.toISOString() : null,
-      autoClosed: row.autoClosed,
-      accompaniedByVisitId: row.accompaniedByVisitId,
-      guardianName: row.accompaniedByVisitId
-        ? (guardianMap.get(row.accompaniedByVisitId) ?? null)
-        : null,
-    })),
+    visits: serializedVisits,
   });
 });
 
