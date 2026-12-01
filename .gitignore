@@ -3,4 +3,7 @@ dist
 .wrangler
 .turso
 .dev.vars
+.env
+.env.*
+!.env.example
 *.log
