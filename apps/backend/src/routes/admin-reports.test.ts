@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import app from "../app";
+import { app } from "../app";
 import { createDb, destinations, users, visitDestinations, visits } from "../db";
 import { hashPassword } from "../lib/password";
 import { SESSION_COOKIE_NAME } from "../middleware/auth";

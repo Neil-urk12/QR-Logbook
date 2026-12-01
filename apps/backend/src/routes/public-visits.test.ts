@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import app from "../app";
+import { app } from "../app";
 import { createDb, destinations, gateCodes, visitDestinations, visits } from "../db";
 import { createTestDbContext, seedEntranceCode, seedGateCode, type TestContext } from "../test/db-harness";
 import type { AppBindings } from "../types";

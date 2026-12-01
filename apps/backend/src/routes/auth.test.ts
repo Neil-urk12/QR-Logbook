@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import app from "../app";
+import { app } from "../app";
 import { createDb, sessions, users } from "../db";
 import { hashPassword, needsRehash } from "../lib/password";
 import {

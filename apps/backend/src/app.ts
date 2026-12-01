@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { handleScheduledEvent } from "./lib/scheduled";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { publicVisitsRoutes } from "./routes/public-visits";
@@ -7,7 +8,7 @@ import type { AppBindings, AppEnv } from "./types";
 
 export type Bindings = AppBindings;
 
-const app = new Hono<AppEnv>().basePath("/api");
+export const app = new Hono<AppEnv>().basePath("/api");
 
 app.onError((error, c) => {
   console.error(
@@ -26,4 +27,27 @@ app.route("/staff", staffRoutes);
 app.route("/admin", adminRoutes);
 app.route("/public", publicVisitsRoutes);
 
-export default app;
+export async function runScheduled(
+  controller: Pick<ScheduledController, "cron">,
+  env: AppBindings,
+): Promise<void> {
+  try {
+    await handleScheduledEvent(controller.cron, env);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: "scheduled handler failed",
+        cron: controller.cron,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+    throw error;
+  }
+}
+
+export default {
+  fetch: app.fetch,
+  async scheduled(controller, env, _ctx) {
+    await runScheduled(controller, env);
+  },
+} satisfies ExportedHandler<AppBindings>;

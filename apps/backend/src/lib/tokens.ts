@@ -1,6 +1,12 @@
 import type { purposes } from "../db/schema";
 
 export const OTHER_DESTINATION_NAME = "Other";
+export const CLOSING_TIME_KEY = "closing_time";
+export const DEFAULT_CLOSING_TIME = "17:00";
+// Philippine Standard Time (UTC+8, no DST), matching Date.getTimezoneOffset() sign convention.
+export const SCHOOL_TZ_OFFSET_MINUTES = -480;
+// SQLite limits host parameters per query (default 999); keep IN(...) chunks safely below it.
+export const IN_ARRAY_CHUNK_SIZE = 400;
 
 export const PURPOSE_LABELS: Record<(typeof purposes)[number], string> = {
   document_request: "Document request",

@@ -10,16 +10,17 @@ A QR-code visitor log for the school's main entrance. It replaces the paper log 
 
 ## Status
 
-Iteration 1–5 (QR check-in/out, staff auth, live gate desk, dashboard summary, logbook search & visit details, admin tools) plus admin Reports with CSV/PDF export are built and pass local checks. Scheduled jobs and deployment are next.
+Iteration 1–5 (QR check-in/out, staff auth, live gate desk, dashboard summary, logbook search & visit details, admin tools), admin Reports with CSV/PDF export, and scheduled jobs (`FR-17`, `FR-29`) are built and pass local checks. First Cloudflare deployment is next.
 
 | Done | Next |
 | --- | --- |
-| pnpm monorepo, Worker serving the SPA and `/api/*` | Scheduled jobs: auto-close at closing time, anonymize after 1 year (FR-17, FR-29) |
-| Turso/libSQL schema (8 tables), migrations, starting destinations & `closing_time` | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
+| pnpm monorepo, Worker serving the SPA and `/api/*` | First Cloudflare deploy (also proves the 100k PBKDF2 limit) |
+| Turso/libSQL schema (8 tables), migrations, starting destinations & `closing_time` | |
 | Iteration 1–3: QR check-in/out (`/check-in`, `/check-out`), staff login, live active list, manual & child entry | |
 | Iteration 4: dashboard summary, logbook search & filters, and visit details (`/staff`) | |
 | Iteration 5: admin accounts, destinations, closing time, visit edit/delete + audit log, gate codes (`/staff`) | |
 | Reports view and CSV/PDF export (`FR-22`) | |
+| Scheduled jobs: auto-close at closing time, anonymize after 1 year (`FR-17`, `FR-29`) | |
 
 ## Stack
 

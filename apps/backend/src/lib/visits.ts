@@ -8,11 +8,14 @@ import {
   visits,
   type Database,
 } from "../db";
-import { generateToken, nowTimestamp, OTHER_DESTINATION_NAME, PURPOSE_LABELS } from "./tokens";
+import {
+  generateToken,
+  IN_ARRAY_CHUNK_SIZE,
+  nowTimestamp,
+  OTHER_DESTINATION_NAME,
+  PURPOSE_LABELS,
+} from "./tokens";
 import type { VisitFilterQuery } from "./visit-validation";
-
-// SQLite limits host parameters per query (default 999); chunk IN(...) lists safely below it.
-const IN_ARRAY_CHUNK_SIZE = 400;
 
 export function parseLocalDateBounds(dateStr: string, tzOffsetMinutes: number) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);

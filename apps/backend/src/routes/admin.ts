@@ -23,7 +23,13 @@ import {
 } from "../lib/admin-validation";
 import { parseJsonBody } from "../lib/http";
 import { hashPassword } from "../lib/password";
-import { generateToken, nowTimestamp, PURPOSE_LABELS } from "../lib/tokens";
+import {
+  CLOSING_TIME_KEY,
+  DEFAULT_CLOSING_TIME,
+  generateToken,
+  nowTimestamp,
+  PURPOSE_LABELS,
+} from "../lib/tokens";
 import { extractFieldErrors } from "../lib/visit-validation";
 import {
   displayVisitorName,
@@ -36,8 +42,6 @@ import { requireAuth, requireRole, requireSameOrigin } from "../middleware/auth"
 import type { AppEnv } from "../types";
 import { adminReportsRoutes } from "./admin-reports";
 
-const CLOSING_TIME_KEY = "closing_time";
-const DEFAULT_CLOSING_TIME = "17:00";
 const DUPLICATE_DESTINATION_ERROR = {
   code: "DUPLICATE_DESTINATION",
   error: "A destination with this name already exists.",

@@ -42,7 +42,7 @@ Every feature the system must have, taken from the functional requirements (FR-0
 - [x] **FR-14:** If the browser remembers no active visit, the page tells the visitor to see the guard. Public pages never search visits by name.
 - [x] **FR-15:** Guards can check out any active visit from the active visitor list.
 - [x] **FR-16:** A visit can't be checked out twice, and the exit time can't be earlier than the entry time.
-- [ ] **FR-17:** At closing time, every visit still active is checked out with the closing time as its exit time, and marked auto-closed.
+- [x] **FR-17:** At closing time, every visit still active is checked out with the closing time as its exit time, and marked auto-closed.
 
 ## Monitoring and logbook
 
@@ -63,7 +63,7 @@ Every feature the system must have, taken from the functional requirements (FR-0
 - [x] **FR-26:** Admins can set the closing time.
 - [x] **FR-27:** Admins can edit or delete visits. Every change goes into the audit log.
 - [x] **FR-28:** Admins can regenerate and print the entrance and exit codes. Old codes stop working at once.
-- [ ] **FR-29:** Visits older than one year are anonymized: name, contact number and person visited are removed, and the visit still counts in reports.
+- [x] **FR-29:** Visits older than one year are anonymized: name, contact number and person visited are removed, and the visit still counts in reports.
 
 ## Quality requirements
 

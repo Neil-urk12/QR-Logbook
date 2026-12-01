@@ -1,7 +1,7 @@
 import type { InArgs, InStatement } from "@libsql/client";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import app from "../app";
+import { app } from "../app";
 import {
   auditLogs,
   createDb,
