@@ -1,3 +1,5 @@
+import type { Client } from "@libsql/client/web";
+
 export type StaffRole = "guard" | "admin";
 
 export interface AuthUser {
@@ -12,7 +14,14 @@ export type AppVariables = {
   sessionId: string;
 };
 
+export type AppBindings = Env & {
+  TURSO_DATABASE_URL?: string;
+  TURSO_AUTH_TOKEN?: string;
+  /** Test-only injected libSQL client (e.g. in-memory DB in Vitest). */
+  __TEST_LIBSQL_CLIENT?: Client;
+};
+
 export type AppEnv = {
-  Bindings: Env;
+  Bindings: AppBindings;
   Variables: AppVariables;
 };

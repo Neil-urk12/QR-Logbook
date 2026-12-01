@@ -1,3 +1,4 @@
+import type { InArgs, InStatement } from "@libsql/client";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import app from "../app";
@@ -13,7 +14,7 @@ import {
 } from "../db";
 import { hashPassword } from "../lib/password";
 import { SESSION_COOKIE_NAME } from "../middleware/auth";
-import { createTestD1Context, seedGateCode, type TestContext } from "../test/d1-harness";
+import { createTestDbContext, seedGateCode, type TestContext } from "../test/db-harness";
 
 function extractCookiePair(res: Response, name: string): string {
   const setCookie = res.headers.get("set-cookie") ?? "";
@@ -30,8 +31,8 @@ describe("admin tools API (FR-24 to FR-28)", () => {
   let guardCookie: string;
 
   beforeEach(async () => {
-    ctx = await createTestD1Context();
-    const db = createDb(ctx.env.DB);
+    ctx = await createTestDbContext();
+    const db = createDb(ctx.env);
     const [admin] = await db
       .insert(users)
       .values({
@@ -215,7 +216,7 @@ describe("admin tools API (FR-24 to FR-28)", () => {
     );
     expect(deactivateRes.status).toBe(200);
 
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const remainingSessions = await db
       .select()
       .from(sessions)
@@ -338,7 +339,7 @@ describe("admin tools API (FR-24 to FR-28)", () => {
   });
 
   it("edits and deletes visits with validation and persistent audit logs (FR-27)", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)
@@ -558,7 +559,7 @@ describe("admin tools API (FR-24 to FR-28)", () => {
     expect(newCheck.status).toBe(200);
 
     // Ensure only one active entrance code exists in DB.
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const activeEntranceRows = await db
       .select()
       .from(gateCodes)
@@ -567,7 +568,7 @@ describe("admin tools API (FR-24 to FR-28)", () => {
   });
 
   it("clears autoClosed only when checkedOutAt changes and handles concurrent races cleanly", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [cashier] = await db
       .select()
       .from(destinations)
@@ -728,58 +729,36 @@ describe("admin tools API (FR-24 to FR-28)", () => {
 
     // Concurrent child link right before DELETE /visits/:id returns 409 HAS_LINKED_CHILDREN.
     let childInjected = false;
-    const raceDb = new Proxy(ctx.env.DB, {
+    const raceClient = new Proxy(ctx.client, {
       get(target, prop, receiver) {
-        if (prop === "prepare") {
-          return (query: string) => {
-            const stmt = target.prepare(query);
-            if (!query.includes("visit_destinations")) return stmt;
-            return new Proxy(stmt, {
-              get(sTarget, sProp, sReceiver) {
-                if (sProp === "bind") {
-                  return (...args: unknown[]) => {
-                    const bound = sTarget.bind(...args);
-                    return new Proxy(bound, {
-                      get(bTarget, bProp, bReceiver) {
-                        if (bProp === "raw" || bProp === "all") {
-                          return async (...rArgs: unknown[]) => {
-                            if (!childInjected) {
-                              childInjected = true;
-                              await db.insert(visits).values({
-                                checkoutToken: "tok-concurrent-child",
-                                fullName: "Concurrent Child",
-                                contactNumber: "09171234567",
-                                purpose: "payment",
-                                accompaniedByVisitId: visit!.id,
-                                entryMethod: "manual",
-                                registeredBy: guardId,
-                                checkedInAt: checkInTime,
-                              });
-                            }
-                            const fn = Reflect.get(bTarget, bProp, bReceiver) as (
-                              ...a: unknown[]
-                            ) => Promise<unknown>;
-                            return fn.apply(bTarget, rArgs);
-                          };
-                        }
-                        return Reflect.get(bTarget, bProp, bReceiver);
-                      },
-                    });
-                  };
-                }
-                return Reflect.get(sTarget, sProp, sReceiver);
-              },
-            });
+        if (prop === "execute") {
+          return async (stmt: InStatement | string, args?: InArgs) => {
+            const sqlText = typeof stmt === "string" ? stmt : stmt.sql;
+            if (sqlText.includes("visit_destinations") && !childInjected) {
+              childInjected = true;
+              await db.insert(visits).values({
+                checkoutToken: "tok-concurrent-child",
+                fullName: "Concurrent Child",
+                contactNumber: "09171234567",
+                purpose: "payment",
+                accompaniedByVisitId: visit!.id,
+                entryMethod: "manual",
+                registeredBy: guardId,
+                checkedInAt: checkInTime,
+              });
+            }
+            return typeof stmt === "string" ? target.execute(stmt, args) : target.execute(stmt);
           };
         }
-        return Reflect.get(target, prop, receiver);
+        const value = Reflect.get(target, prop, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
       },
     });
 
     const raceDeleteRes = await app.request(
       `/api/admin/visits/${visit!.id}`,
       { method: "DELETE", headers: { Cookie: adminCookie } },
-      { ...ctx.env, DB: raceDb },
+      { ...ctx.env, __TEST_LIBSQL_CLIENT: raceClient },
     );
     expect(raceDeleteRes.status).toBe(409);
     const raceDeleteBody = (await raceDeleteRes.json()) as { code: string };

@@ -41,7 +41,7 @@ A child's visit ends together with their guardian's visit (FR-13).
 sequenceDiagram
     actor V as Visitor's phone
     participant W as Worker (Hono)
-    participant DB as D1
+    participant DB as Turso (libSQL)
     V->>W: Open form (entrance code in link)
     W->>DB: Is this the current entrance code?
     W-->>V: Form with purposes and destinations
@@ -83,7 +83,7 @@ Why check-out works this way: [ADR 0001](docs/adr/0001-checkout-via-posted-exit-
 sequenceDiagram
     actor V as Visitor's phone
     participant W as Worker (Hono)
-    participant DB as D1
+    participant DB as Turso (libSQL)
     V->>W: Scan exit code: send exit code + stored tokens
     W->>DB: Valid exit code? Which tokens are still active?
     W-->>V: List of active visits, all ticked

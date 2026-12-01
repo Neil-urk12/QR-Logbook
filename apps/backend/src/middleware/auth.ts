@@ -42,7 +42,7 @@ export async function resolveSession(
   const sessionId = getCookie(c, SESSION_COOKIE_NAME);
   if (!sessionId) return null;
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [row] = await db
     .select({
       sessionId: sessions.id,

@@ -8,7 +8,7 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_INACTIVITY_SECONDS,
 } from "../middleware/auth";
-import { createTestD1Context, type TestContext } from "../test/d1-harness";
+import { createTestDbContext, type TestContext } from "../test/db-harness";
 
 function extractCookiePair(res: Response, name: string): string {
   const setCookie = res.headers.get("set-cookie") ?? "";
@@ -23,8 +23,8 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
   let guardCookie: string;
 
   beforeEach(async () => {
-    ctx = await createTestD1Context();
-    const db = createDb(ctx.env.DB);
+    ctx = await createTestDbContext();
+    const db = createDb(ctx.env);
     const [guard] = await db
       .insert(users)
       .values({
@@ -76,7 +76,7 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
   });
 
   it("allows guards to register an adult manually, register a linked child, view the live list, and check out both", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)
@@ -217,7 +217,7 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
   });
 
   it("rejects linking a child to an inactive, missing, or child visit", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)
@@ -321,7 +321,7 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
   });
 
   it("keeps child linking atomic with guardian check-out and skips child updates for already-closed parents", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)
@@ -470,7 +470,7 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
   });
 
   it("prevents check-out when check-in time is in the future (FR-16)", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const futureCheckIn = new Date(Date.now() + 60_000);
     const [futureVisit] = await db
       .insert(visits)
@@ -495,7 +495,7 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
 
   it("does not extend inactivity timeout on background X-Poll requests", async () => {
     const sessionId = guardCookie.split("=")[1]!;
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const staleExpiry = new Date(
       Math.floor((Date.now() + (SESSION_INACTIVITY_SECONDS - 300) * 1000) / 1000) * 1000,
     );
@@ -519,7 +519,7 @@ describe("staff active visitors, manual check-in, and guard check-out API", () =
     const unauthDash = await app.request("/api/staff/dashboard", {}, ctx.env);
     expect(unauthDash.status).toBe(401);
 
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)

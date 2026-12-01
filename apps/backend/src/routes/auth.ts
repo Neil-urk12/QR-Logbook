@@ -71,7 +71,7 @@ authRoutes.post("/login", async (c) => {
   const limited = await checkLoginRateLimit(c);
   if (limited) return limited;
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [user] = await db
     .select()
     .from(users)
@@ -206,7 +206,7 @@ authRoutes.post("/login", async (c) => {
 authRoutes.post("/logout", async (c) => {
   const sessionId = getCookie(c, SESSION_COOKIE_NAME);
   if (sessionId) {
-    const db = createDb(c.env.DB);
+    const db = createDb(c.env);
     await db.delete(sessions).where(eq(sessions.id, sessionId));
   }
   clearSessionCookie(c);

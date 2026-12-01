@@ -93,7 +93,7 @@ adminRoutes.get("/session", (c) => {
 });
 
 adminRoutes.get("/users", async (c) => {
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const now = nowTimestamp();
   const rows = await db
     .select({
@@ -140,7 +140,7 @@ adminRoutes.post("/users", async (c) => {
   }
 
   const input = parsed.data;
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [existing] = await db
     .select({ id: users.id })
     .from(users)
@@ -241,7 +241,7 @@ adminRoutes.patch("/users/:id", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [target] = await db
     .select({
       id: users.id,
@@ -313,7 +313,7 @@ adminRoutes.patch("/users/:id", async (c) => {
 });
 
 adminRoutes.get("/destinations", async (c) => {
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const rows = await db
     .select({
       id: destinations.id,
@@ -354,7 +354,7 @@ adminRoutes.post("/destinations", async (c) => {
   }
 
   const name = parsed.data.name;
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [duplicate] = await db
     .select({ id: destinations.id })
     .from(destinations)
@@ -411,7 +411,7 @@ adminRoutes.patch("/destinations/:id", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [existing] = await db
     .select({ id: destinations.id, name: destinations.name, isActive: destinations.isActive })
     .from(destinations)
@@ -484,7 +484,7 @@ adminRoutes.patch("/destinations/:id", async (c) => {
 });
 
 adminRoutes.get("/settings/closing-time", async (c) => {
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [row] = await db
     .select()
     .from(settings)
@@ -517,7 +517,7 @@ adminRoutes.put("/settings/closing-time", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const authUser = c.get("authUser");
   const now = nowTimestamp();
 
@@ -572,7 +572,7 @@ adminRoutes.patch("/visits/:id", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [existing] = await db.select().from(visits).where(eq(visits.id, visitId)).limit(1);
   if (!existing) {
     return c.json({ error: "Visit not found." }, 404);
@@ -707,7 +707,7 @@ adminRoutes.delete("/visits/:id", async (c) => {
     return c.json({ code: "INVALID_ID", error: "Invalid visit ID." }, 400);
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [existing] = await db.select().from(visits).where(eq(visits.id, visitId)).limit(1);
   if (!existing) {
     return c.json({ error: "Visit not found." }, 404);
@@ -783,7 +783,7 @@ adminRoutes.get("/audit-logs", async (c) => {
 
   const { page, pageSize } = parsed.data;
   const offset = (page - 1) * pageSize;
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
 
   const [countRows, rows] = await Promise.all([
     db.select({ total: count() }).from(auditLogs),
@@ -823,7 +823,7 @@ adminRoutes.get("/audit-logs", async (c) => {
 });
 
 adminRoutes.get("/gate-codes", async (c) => {
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const rows = await db
     .select({
       id: gateCodes.id,
@@ -880,7 +880,7 @@ adminRoutes.post("/gate-codes/regenerate", async (c) => {
   }
 
   const kind = parsed.data.kind;
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const authUser = c.get("authUser");
   const token = generateToken(24);
   const now = nowTimestamp();

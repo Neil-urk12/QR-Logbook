@@ -45,7 +45,7 @@ publicVisitsRoutes.get("/entrance", async (c) => {
     return c.json({ code: "INVALID_ENTRANCE_CODE", error: INVALID_ENTRANCE_MESSAGE }, 404);
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const entrance = await findActiveGateCode(db, code, "entrance");
   if (!entrance) {
     return c.json({ code: "INVALID_ENTRANCE_CODE", error: INVALID_ENTRANCE_MESSAGE }, 404);
@@ -79,7 +79,7 @@ publicVisitsRoutes.post("/remembered-visits", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const entrance = await findActiveGateCode(db, parsed.data.entranceCode, "entrance");
   if (!entrance) {
     return c.json({ code: "INVALID_ENTRANCE_CODE", error: INVALID_ENTRANCE_MESSAGE }, 403);
@@ -111,7 +111,7 @@ publicVisitsRoutes.post("/visits", async (c) => {
   }
 
   const input = parsed.data;
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
 
   const entrance = await findActiveGateCode(db, input.entranceCode, "entrance");
   if (!entrance) {
@@ -169,7 +169,7 @@ publicVisitsRoutes.post("/remembered-visits/checkout", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const entrance = await findActiveGateCode(db, parsed.data.entranceCode, "entrance");
   if (!entrance) {
     return c.json({ code: "INVALID_ENTRANCE_CODE", error: INVALID_ENTRANCE_MESSAGE }, 403);
@@ -236,7 +236,7 @@ publicVisitsRoutes.post("/exit/preview", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const exitCode = await findActiveGateCode(db, parsed.data.exitCode, "exit");
   if (!exitCode) {
     return c.json({ code: "INVALID_EXIT_CODE", error: INVALID_EXIT_MESSAGE }, 404);
@@ -267,7 +267,7 @@ publicVisitsRoutes.post("/exit/checkout", async (c) => {
     );
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const exitCode = await findActiveGateCode(db, parsed.data.exitCode, "exit");
   if (!exitCode) {
     return c.json({ code: "INVALID_EXIT_CODE", error: INVALID_EXIT_MESSAGE }, 403);

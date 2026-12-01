@@ -2,14 +2,15 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import app from "../app";
 import { createDb, destinations, gateCodes, visitDestinations, visits } from "../db";
-import { createTestD1Context, seedEntranceCode, seedGateCode, type TestContext } from "../test/d1-harness";
+import { createTestDbContext, seedEntranceCode, seedGateCode, type TestContext } from "../test/db-harness";
+import type { AppBindings } from "../types";
 
 describe("public visitor registration API", () => {
   let ctx: TestContext;
   const activeEntranceCode = "test-entrance-active";
 
   beforeEach(async () => {
-    ctx = await createTestD1Context();
+    ctx = await createTestDbContext();
     await seedEntranceCode(ctx.env, activeEntranceCode, true);
   });
 
@@ -17,7 +18,7 @@ describe("public visitor registration API", () => {
     await ctx.dispose();
   });
 
-  async function requestJson<T>(path: string, init?: RequestInit, envOverride?: Env) {
+  async function requestJson<T>(path: string, init?: RequestInit, envOverride?: AppBindings) {
     const res = await app.request(path, init, envOverride ?? ctx.env);
     const body = (await res.json()) as T;
     return { status: res.status, body };
@@ -40,7 +41,7 @@ describe("public visitor registration API", () => {
   });
 
   it("returns purposes and active destinations with Other last", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     await db.insert(destinations).values({ name: "Inactive Office", isActive: false });
 
     const { status, body } = await requestJson<{
@@ -106,7 +107,7 @@ describe("public visitor registration API", () => {
   });
 
   it("rejects submissions using a rotated entrance code", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)
@@ -134,7 +135,7 @@ describe("public visitor registration API", () => {
   });
 
   it("creates a QR visit with server check-in time, multiple destinations, and a unique checkout token", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)
@@ -208,7 +209,7 @@ describe("public visitor registration API", () => {
   });
 
   it("lists remembered active visits and checks out linked children without allowing double check-out", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)
@@ -305,7 +306,7 @@ describe("public visitor registration API", () => {
   });
 
   it("rate limits public check-in requests when the rate limiter denies", async () => {
-    const throttledEnv: Env = {
+    const throttledEnv: AppBindings = {
       ...ctx.env,
       PUBLIC_RATE_LIMITER: {
         limit: async () => ({ success: false }),
@@ -339,7 +340,7 @@ describe("public visitor registration API", () => {
     expect(invalidPreview.status).toBe(404);
     expect(invalidPreview.body.code).toBe("INVALID_EXIT_CODE");
 
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [registrar] = await db
       .select()
       .from(destinations)

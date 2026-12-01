@@ -35,7 +35,7 @@ staffRoutes.get("/session", (c) => {
 });
 
 staffRoutes.get("/visit-options", async (c) => {
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const activeDestinations = await listActiveDestinations(db);
   return c.json({
     purposes: serializePurposes(),
@@ -49,7 +49,7 @@ staffRoutes.get("/dashboard", async (c) => {
     return c.json({ code: "VALIDATION_ERROR", error: "Invalid timezone offset." }, 400);
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const { start: todayStart, endExclusive: tomorrowStart } = currentLocalDayBounds(parsedTz.data);
   const todayFilter = and(
     gte(visits.checkedInAt, todayStart),
@@ -142,7 +142,7 @@ staffRoutes.get("/dashboard", async (c) => {
 });
 
 staffRoutes.get("/visits/active", async (c) => {
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const activeRows = await db
     .select({
       id: visits.id,
@@ -293,7 +293,7 @@ staffRoutes.get("/visits", async (c) => {
     conditions.push(eq(visits.autoClosed, false));
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
 
   if (query.destinationId) {
     conditions.push(
@@ -379,7 +379,7 @@ staffRoutes.get("/visits/:id", async (c) => {
     return c.json({ code: "INVALID_ID", error: "Invalid visit ID." }, 400);
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [visit] = await db.select().from(visits).where(eq(visits.id, visitId)).limit(1);
   if (!visit) {
     return c.json({ error: "Visit not found." }, 404);
@@ -481,7 +481,7 @@ staffRoutes.post("/visits", async (c) => {
   }
 
   const input = parsed.data;
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
 
   let contactNumber = input.contactNumber?.trim() ?? "";
   let accompaniedByVisitId: number | null = null;
@@ -579,7 +579,7 @@ staffRoutes.post("/visits/:id/checkout", async (c) => {
     return c.json({ code: "INVALID_ID", error: "Invalid visit ID." }, 400);
   }
 
-  const db = createDb(c.env.DB);
+  const db = createDb(c.env);
   const [visit] = await db
     .select({
       id: visits.id,

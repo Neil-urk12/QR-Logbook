@@ -1,16 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { getPlatformProxy } from "wrangler";
 import { hashPassword } from "../src/lib/password.ts";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const backendDir = resolve(__dirname, "..");
-const configPath = resolve(backendDir, "wrangler.jsonc");
+import { backendDir, isUniqueConstraintError, openScriptClient } from "./libsql-client.mjs";
 
 if (process.argv.some((arg) => arg === "--password" || arg.startsWith("--password="))) {
   console.error(
@@ -102,48 +95,22 @@ if (password.length < 10) {
 }
 
 const passwordHash = await hashPassword(password);
+const { client } = await openScriptClient({ remote: values.remote, dir: backendDir });
 
-if (values.remote) {
-  const sqlString = (val) => `'${val.replace(/'/g, "''")}'`;
-  const sql = `INSERT INTO users (full_name, username, password_hash, role, is_active) VALUES (${sqlString(fullName)}, ${sqlString(username)}, ${sqlString(passwordHash)}, ${sqlString(role)}, 1);`;
-  try {
-    execFileSync(
-      "pnpm",
-      ["exec", "wrangler", "d1", "execute", "visitor-logbook", "--remote", "--command", sql],
-      {
-        cwd: backendDir,
-        stdio: "inherit",
-      },
-    );
-  } catch {
-    console.error(
-      `Failed to create remote account for "${username}". If the username already exists or Wrangler is not logged in, check the error above.`,
-    );
-    process.exit(1);
-  }
-} else {
-  const proxy = await getPlatformProxy({
-    configPath,
-    persist: true,
-    remoteBindings: false,
+try {
+  await client.execute({
+    sql: "INSERT INTO users (full_name, username, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)",
+    args: [fullName, username, passwordHash, role],
   });
-  try {
-    await proxy.env.DB.prepare(
-      "INSERT INTO users (full_name, username, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)",
-    )
-      .bind(fullName, username, passwordHash, role)
-      .run();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes("UNIQUE constraint failed") || message.includes("SQLITE_CONSTRAINT")) {
-      console.error(`Username "${username}" already exists.`);
-      process.exitCode = 1;
-    } else {
-      throw error;
-    }
-  } finally {
-    await proxy.dispose();
+} catch (error) {
+  if (isUniqueConstraintError(error)) {
+    console.error(`Username "${username}" already exists.`);
+    process.exitCode = 1;
+  } else {
+    throw error;
   }
+} finally {
+  client.close();
 }
 
 if (!process.exitCode) {

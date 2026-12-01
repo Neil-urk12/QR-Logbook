@@ -12,15 +12,6 @@
   "build": {
     "command": "pnpm --dir ../frontend build"
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "visitor-logbook",
-      // Replace with the id printed by `wrangler d1 create visitor-logbook` before the first remote deploy.
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "drizzle"
-    }
-  ],
   "ratelimits": [
     {
       "name": "PUBLIC_RATE_LIMITER",

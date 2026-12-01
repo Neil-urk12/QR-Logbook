@@ -3,9 +3,9 @@ import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { publicVisitsRoutes } from "./routes/public-visits";
 import { staffRoutes } from "./routes/staff";
-import type { AppEnv } from "./types";
+import type { AppBindings, AppEnv } from "./types";
 
-export type Bindings = Env;
+export type Bindings = AppBindings;
 
 const app = new Hono<AppEnv>().basePath("/api");
 

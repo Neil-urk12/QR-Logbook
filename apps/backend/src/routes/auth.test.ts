@@ -7,7 +7,8 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_INACTIVITY_SECONDS,
 } from "../middleware/auth";
-import { createTestD1Context, type TestContext } from "../test/d1-harness";
+import { createTestDbContext, type TestContext } from "../test/db-harness";
+import type { AppBindings } from "../types";
 
 function extractCookiePair(res: Response, name: string): string | null {
   const setCookie = res.headers.get("set-cookie");
@@ -22,8 +23,8 @@ describe("staff authentication and session middleware", () => {
   const adminPassword = "admin-secret-password";
 
   beforeEach(async () => {
-    ctx = await createTestD1Context();
-    const db = createDb(ctx.env.DB);
+    ctx = await createTestDbContext();
+    const db = createDb(ctx.env);
     await db.insert(users).values([
       {
         fullName: "Main Gate Guard",
@@ -131,7 +132,7 @@ describe("staff authentication and session middleware", () => {
     expect(duringLock.status).toBe(423);
 
     // Once lockedUntil is in the past, valid login succeeds and resets counters.
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     await db
       .update(users)
       .set({ lockedUntil: new Date(Date.now() - 10_000) })
@@ -146,7 +147,7 @@ describe("staff authentication and session middleware", () => {
   });
 
   it("resets partial failed login attempts to 0 upon a subsequent valid login", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     for (let i = 0; i < 3; i++) {
       const fail = await loginAs("guard1", "wrong-password");
       expect(fail.status).toBe(401);
@@ -175,7 +176,7 @@ describe("staff authentication and session middleware", () => {
     expect(statuses.filter((status) => status === 401)).toHaveLength(4);
     expect(statuses.filter((status) => status === 423)).toHaveLength(3);
 
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     const [updated] = await db.select().from(users).where(eq(users.username, "guard1"));
     expect(updated?.failedLoginAttempts).toBe(5);
     expect(updated?.lockedUntil).not.toBeNull();
@@ -205,12 +206,12 @@ describe("staff authentication and session middleware", () => {
     expect(invalidBody.fieldErrors.username).toBeTruthy();
     expect(invalidBody.fieldErrors.password).toBeTruthy();
 
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     expect(await db.select().from(sessions)).toHaveLength(0);
   });
 
   it("rejects unknown and deactivated accounts without creating sessions", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     await db.update(users).set({ isActive: false }).where(eq(users.username, "guard1"));
 
     const unknown = await loginAs("nobody", "any-password");
@@ -226,7 +227,7 @@ describe("staff authentication and session middleware", () => {
 
   it("enforces login rate limiting using a single per-IP bucket", async () => {
     const seenKeys: string[] = [];
-    const throttledEnv: Env = {
+    const throttledEnv: AppBindings = {
       ...ctx.env,
       LOGIN_RATE_LIMITER: {
         limit: async ({ key }) => {
@@ -255,7 +256,7 @@ describe("staff authentication and session middleware", () => {
     const cookie = extractCookiePair(loginRes, SESSION_COOKIE_NAME)!;
     const sessionId = cookie.split("=")[1]!;
 
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     // Simulate a session approaching inactivity timeout -> should refresh on activity.
     const staleExpiry = new Date(
       Math.floor((Date.now() + (SESSION_INACTIVITY_SECONDS - 120) * 1000) / 1000) * 1000,
@@ -395,7 +396,7 @@ describe("staff authentication and session middleware", () => {
   });
 
   it("rehashes legacy iteration-count passwords transparently on login", async () => {
-    const db = createDb(ctx.env.DB);
+    const db = createDb(ctx.env);
     // Simulate a legacy 50k-iteration PBKDF2 hash via Web Crypto.
     const salt = new Uint8Array(16);
     const key = await crypto.subtle.importKey(
