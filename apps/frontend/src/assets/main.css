@@ -1,4 +1,9 @@
 :root {
+  --font-display: 'Archivo', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-sans:
+    'IBM Plex Sans', 'Inter', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
+    sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --bg-canvas: #f3f6fa;
   --bg-surface: #ffffff;
   --bg-subtle: #ebf0f7;
@@ -7,6 +12,7 @@
   --accent: #0e7490;
   --accent-hover: #0b5d74;
   --accent-soft: #e0f2f7;
+  --badge-amber: #d97706;
   --status-active: #15803d;
   --status-active-bg: #dcfce7;
   --status-warn: #92400e;
@@ -35,8 +41,7 @@ body {
   margin: 0;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  font-family:
-    'Inter', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
 }
 
