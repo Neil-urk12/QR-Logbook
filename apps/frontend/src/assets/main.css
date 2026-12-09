@@ -4,27 +4,36 @@
     'IBM Plex Sans', 'Inter', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
     sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --bg-canvas: #f3f6fa;
+
+  /* Guardhouse record book: maroon cloth spine, blue-ruled page, red margin line. */
+  --spine: #7a1f2b;
+  --spine-deep: #5e1620;
+  --spine-ink: #f7e9eb;
+  --rule-blue: #2f5fa7;
+  --rule-line: #d3deef;
+  --margin-red: #c8323c;
+
+  --bg-canvas: #f4f6f9;
   --bg-surface: #ffffff;
-  --bg-subtle: #ebf0f7;
-  --ink-primary: #0f233a;
-  --ink-muted: #4c627a;
-  --accent: #0e7490;
-  --accent-hover: #0b5d74;
-  --accent-soft: #e0f2f7;
-  --badge-amber: #d97706;
-  --status-active: #15803d;
-  --status-active-bg: #dcfce7;
+  --bg-subtle: #e9edf3;
+  --ink-primary: #1c2533;
+  --ink-muted: #536072;
+  --accent: var(--spine);
+  --accent-hover: var(--spine-deep);
+  --accent-soft: #f6e9eb;
+  --badge-amber: #b45309;
+  --status-active: #1f7a4d;
+  --status-active-bg: #ddf1e6;
   --status-warn: #92400e;
   --status-warn-bg: #fef3c7;
   --status-warn-border: #f59e0b;
-  --status-error: #b91c1c;
-  --status-error-bg: #fee2e2;
-  --border: #cbd5e1;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --shadow-card: 0 2px 10px rgba(15, 35, 58, 0.06);
+  --status-error: #b42318;
+  --status-error-bg: #fde8e7;
+  --border: #cdd5e0;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --shadow-card: 0 1px 2px rgba(28, 37, 51, 0.06);
 }
 
 *,
@@ -54,7 +63,7 @@ select {
 }
 
 :focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--rule-blue);
   outline-offset: 2px;
 }
 

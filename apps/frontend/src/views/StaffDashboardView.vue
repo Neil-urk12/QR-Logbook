@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AdminPanel from '@/components/staff/AdminPanel.vue'
 import DashboardSummaryPanel from '@/components/staff/DashboardSummaryPanel.vue'
 import LogbookPanel from '@/components/staff/LogbookPanel.vue'
@@ -21,8 +21,32 @@ import { useAuthStore } from '@/stores/auth'
 
 const POLL_INTERVAL_MS = 5000
 
+type StaffSection = 'gate' | 'today' | 'logbook' | 'reports' | 'admin'
+
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+
+const navItems = computed<Array<{ section: StaffSection; label: string }>>(() => [
+  { section: 'gate', label: 'Gate desk' },
+  { section: 'today', label: 'Today' },
+  { section: 'logbook', label: 'Logbook' },
+  ...(auth.user?.role === 'admin'
+    ? [
+        { section: 'reports' as const, label: 'Reports' },
+        { section: 'admin' as const, label: 'Admin' },
+      ]
+    : []),
+])
+
+// Unknown or role-restricted sections fall back to the gate desk.
+const activeTab = computed<StaffSection>(() => {
+  const section = route.params.section
+  return navItems.value.find((item) => item.section === section)?.section ?? 'gate'
+})
+const activeTitle = computed(
+  () => navItems.value.find((item) => item.section === activeTab.value)?.label ?? 'Gate desk',
+)
 
 const isSigningOut = ref(false)
 const sessionVerified = ref(false)
@@ -41,7 +65,6 @@ const optionsError = ref('')
 const actionNotice = ref('')
 const manualError = ref('')
 const checkingOutVisitId = ref<number | null>(null)
-const activeTab = ref<'gate' | 'dashboard' | 'logbook' | 'reports' | 'admin'>('gate')
 const selectedVisitId = ref<number | null>(null)
 const workspaceRefreshKey = ref(0)
 
@@ -396,125 +419,81 @@ async function handleVisitMutated(message: string) {
 
 <template>
   <div class="staff-shell">
-    <header class="topbar">
-      <div class="topbar-inner">
+    <aside class="spine" aria-label="Staff navigation">
+      <div class="spine-brand">
         <div>
-          <span class="eyebrow">Main Entrance</span>
-          <h1>Visitor Logbook</h1>
-        </div>
-        <div v-if="auth.user" class="account-bar">
-          <div class="account-meta">
-            <strong>{{ auth.user.fullName }}</strong>
-            <span class="role-badge" :data-role="auth.user.role">
-              {{ auth.user.role === 'admin' ? 'Administrator' : 'Guard' }}
-            </span>
-          </div>
-          <button type="button" class="btn-signout" :disabled="isSigningOut" @click="handleLogout">
-            {{ isSigningOut ? 'Signing out…' : 'Sign out' }}
-          </button>
+          <span class="brand-title">Visitor Logbook</span>
+          <span class="brand-sub">Main entrance</span>
         </div>
       </div>
-    </header>
+
+      <nav v-if="sessionVerified" class="spine-nav" aria-label="Staff sections">
+        <RouterLink
+          v-for="item in navItems"
+          :key="item.section"
+          :to="{ name: 'staff-dashboard', params: { section: item.section } }"
+          class="rail-link"
+          :class="{ active: activeTab === item.section }"
+          :aria-current="activeTab === item.section ? 'page' : undefined"
+        >
+          <span>{{ item.label }}</span>
+          <span v-if="item.section === 'gate'" class="rail-count" aria-label="visitors inside">
+            {{ activeVisits.length }}
+          </span>
+        </RouterLink>
+      </nav>
+
+      <div v-if="auth.user" class="account-bar">
+        <div class="account-meta">
+          <strong>{{ auth.user.fullName }}</strong>
+          <span>{{ auth.user.role === 'admin' ? 'Administrator' : 'Guard' }}</span>
+        </div>
+        <button type="button" class="btn-signout" :disabled="isSigningOut" @click="handleLogout">
+          {{ isSigningOut ? 'Signing out…' : 'Sign out' }}
+        </button>
+      </div>
+    </aside>
 
     <main class="content">
       <div v-if="logoutError" class="alert alert-error" role="alert">
         {{ logoutError }}
       </div>
 
-      <section class="status-strip">
-        <div class="status-line">
-          <span
-            class="dot"
-            :data-ready="sessionVerified"
-            :data-error="Boolean(verificationError)"
-            aria-hidden="true"
-          ></span>
-          <span>
-            {{
-              sessionVerified
-                ? 'Signed-in staff session active (expires after 1 hour of inactivity).'
-                : verificationError || 'Verifying staff session…'
-            }}
-          </span>
-          <button
-            v-if="verificationError"
-            type="button"
-            class="btn-retry"
-            :disabled="isVerifying"
-            @click="verifySession"
-          >
+      <section v-if="!sessionVerified" class="session-state" aria-live="polite">
+        <template v-if="verificationError">
+          <h1>Can’t open the logbook</h1>
+          <p>{{ verificationError }}</p>
+          <button type="button" class="btn-retry" :disabled="isVerifying" @click="verifySession">
             {{ isVerifying ? 'Retrying…' : 'Retry' }}
           </button>
-        </div>
+        </template>
+        <p v-else>Checking your sign-in…</p>
       </section>
+
+      <header v-if="sessionVerified" class="page-head">
+        <h1>{{ activeTitle }}</h1>
+        <div v-if="activeTab === 'gate'" class="page-head-meta">
+          <span class="count-pill">{{ activeVisits.length }} inside</span>
+          <span class="live-hint"><span class="live-dot" aria-hidden="true"></span>Updates every 5 seconds</span>
+          <button
+            type="button"
+            class="btn-ghost"
+            :disabled="isLoadingVisits"
+            @click="refreshActiveVisits(false)"
+          >
+            {{ isLoadingVisits ? 'Refreshing…' : 'Refresh' }}
+          </button>
+        </div>
+      </header>
 
       <div v-if="actionNotice" class="alert alert-success" role="status">
         {{ actionNotice }}
       </div>
 
-      <nav v-if="sessionVerified" class="workspace-tabs" aria-label="Staff views">
-        <button
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'gate' }"
-          @click="activeTab = 'gate'"
-        >
-          Gate desk
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'dashboard' }"
-          @click="activeTab = 'dashboard'"
-        >
-          Dashboard
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'logbook' }"
-          @click="activeTab = 'logbook'"
-        >
-          Logbook
-        </button>
-        <button
-          v-if="auth.user?.role === 'admin'"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'reports' }"
-          @click="activeTab = 'reports'"
-        >
-          Reports
-        </button>
-        <button
-          v-if="auth.user?.role === 'admin'"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'admin' }"
-          @click="activeTab = 'admin'"
-        >
-          Admin
-        </button>
-      </nav>
-
       <div v-if="sessionVerified && activeTab === 'gate'" class="workspace-grid">
-        <section class="panel active-panel" aria-label="Active visitors">
-          <div class="panel-header">
-            <div class="panel-title-row">
-              <h2>Active visitors</h2>
-              <span class="count-pill">{{ activeVisits.length }} inside</span>
-            </div>
-            <div class="panel-actions">
-              <span class="live-hint">Live · 5s</span>
-              <button
-                type="button"
-                class="btn-ghost"
-                :disabled="isLoadingVisits"
-                @click="refreshActiveVisits(false)"
-              >
-                {{ isLoadingVisits ? 'Refreshing…' : 'Refresh' }}
-              </button>
-            </div>
+        <section class="sheet active-panel" aria-labelledby="roster-heading">
+          <div class="sheet-head">
+            <h2 id="roster-heading">Inside the campus</h2>
           </div>
 
           <div v-if="activeListError" class="alert alert-error" role="alert">
@@ -526,11 +505,15 @@ async function handleVisitMutated(message: string) {
 
           <div v-if="activeVisits.length === 0 && !activeListError" class="empty-state">
             <p>No visitors are currently inside.</p>
-            <span>New QR and manual check-ins appear here automatically.</span>
+            <span>QR and manual check-ins appear on this page as they happen.</span>
           </div>
 
-          <ul v-else class="active-list">
-            <li v-for="visit in activeVisits" :key="visit.id" class="visit-card">
+          <ol v-else class="roster">
+            <li v-for="visit in activeVisits" :key="visit.id" class="roster-row">
+              <time class="roster-time tabular" :datetime="visit.checkedInAt">
+                {{ formatTime(visit.checkedInAt) }}
+              </time>
+
               <div class="visit-main">
                 <div class="visit-title-row">
                   <strong class="visit-name">{{ visit.fullName }}</strong>
@@ -538,35 +521,27 @@ async function handleVisitMutated(message: string) {
                     {{ visit.entryMethod === 'qr' ? 'QR' : 'Manual' }}
                   </span>
                   <span v-if="visit.guardianName" class="badge badge-child">
-                    Child · Accompanied by {{ visit.guardianName }}
+                    Child with {{ visit.guardianName }}
                   </span>
                 </div>
 
+                <p class="visit-purpose">
+                  {{
+                    visit.purposeOther
+                      ? `${visit.purposeLabel}: ${visit.purposeOther}`
+                      : visit.purposeLabel
+                  }}
+                  <span class="muted">at</span>
+                  {{ formatDestinations(visit.destinations) }}
+                </p>
+
                 <dl class="visit-details">
-                  <div>
-                    <dt>Check-in</dt>
-                    <dd class="tabular">{{ formatTime(visit.checkedInAt) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Purpose</dt>
-                    <dd>
-                      {{
-                        visit.purposeOther
-                          ? `${visit.purposeLabel} — ${visit.purposeOther}`
-                          : visit.purposeLabel
-                      }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Destinations</dt>
-                    <dd>{{ formatDestinations(visit.destinations) }}</dd>
-                  </div>
                   <div>
                     <dt>Contact</dt>
                     <dd class="tabular">{{ visit.contactNumber }}</dd>
                   </div>
                   <div v-if="visit.personVisited">
-                    <dt>Person visited</dt>
+                    <dt>Visiting</dt>
                     <dd>{{ visit.personVisited }}</dd>
                   </div>
                   <div v-if="visit.registeredByName">
@@ -599,15 +574,16 @@ async function handleVisitMutated(message: string) {
                 </button>
               </div>
             </li>
-          </ul>
+          </ol>
         </section>
 
-        <section class="panel manual-panel" aria-label="Manual visitor check-in">
-          <h2>Manual check-in</h2>
-          <p class="panel-copy">
-            Register visitors who cannot scan the entrance code, or link a child to an active
-            guardian visit.
-          </p>
+        <section class="sheet manual-panel" aria-labelledby="manual-heading">
+          <div class="sheet-head">
+            <h2 id="manual-heading">Manual check-in</h2>
+            <p class="panel-copy">
+              For visitors without a phone, or a child arriving with a guardian already inside.
+            </p>
+          </div>
 
           <div v-if="optionsError" class="alert alert-error alert-inline" role="alert">
             <span>{{ optionsError }}</span>
@@ -810,10 +786,10 @@ async function handleVisitMutated(message: string) {
       </div>
 
       <DashboardSummaryPanel
-        v-else-if="sessionVerified && activeTab === 'dashboard'"
+        v-else-if="sessionVerified && activeTab === 'today'"
         :key="`dash-${workspaceRefreshKey}`"
         @open-visit="selectedVisitId = $event"
-        @go-to-active="activeTab = 'gate'"
+        @go-to-active="router.push({ name: 'staff-dashboard', params: { section: 'gate' } })"
         @session-expired="handleExpiredSession"
       />
 
@@ -853,83 +829,137 @@ async function handleVisitMutated(message: string) {
         @visit-updated="handleVisitMutated(`Updated visit #${$event}.`)"
         @visit-deleted="handleVisitMutated(`Deleted visit #${$event}.`)"
       />
-
-      <p v-if="sessionVerified && auth.user?.role === 'admin'" class="admin-note">
-        <strong>Upcoming tools:</strong> Scheduled auto-close at closing time and 1-year
-        anonymization jobs.
-      </p>
     </main>
   </div>
 </template>
 
 <style scoped>
+/* Shell: the maroon spine of the record book on the left, the ruled page on the right. */
 .staff-shell {
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-columns: 236px minmax(0, 1fr);
 }
 
-.topbar {
-  background: var(--ink-primary);
-  color: #ffffff;
-  padding: 16px 20px;
-}
-
-.topbar-inner {
-  max-width: 1120px;
-  margin: 0 auto;
+.spine {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 28px;
+  padding: 22px 0 20px 14px;
+  background: var(--spine);
+  color: var(--spine-ink);
+  box-shadow: inset -6px 0 0 var(--spine-deep);
+}
+
+.spine :focus-visible {
+  outline-color: #ffffff;
+}
+
+.spine-brand {
+  display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  padding-right: 20px;
 }
 
-.eyebrow {
+.brand-title {
   display: block;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #93c5fd;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.02rem;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  color: #ffffff;
 }
 
-h1 {
-  margin: 2px 0 0;
-  font-size: 1.35rem;
-  line-height: 1.2;
+.brand-sub {
+  display: block;
+  font-size: 0.8rem;
+  opacity: 0.78;
+}
+
+.spine-nav {
+  display: grid;
+  gap: 2px;
+}
+
+.rail-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  margin-right: 20px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--spine-ink);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
+}
+
+.rail-link:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+/* The current section reads as a page tab running through the binding into the page. */
+.rail-link.active {
+  margin-right: 0;
+  padding-right: 32px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+
+.rail-count {
+  min-width: 28px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.rail-link.active .rail-count {
+  background: var(--status-active-bg);
+  color: var(--status-active);
 }
 
 .account-bar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+  margin-top: auto;
+  margin-right: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  display: grid;
+  gap: 12px;
 }
 
 .account-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.92rem;
+  display: grid;
+  font-size: 0.82rem;
 }
 
-.role-badge {
-  padding: 3px 9px;
-  border-radius: 999px;
-  font-size: 0.76rem;
-  font-weight: 700;
-  background: rgba(255, 255, 255, 0.16);
+.account-meta strong {
+  font-size: 0.95rem;
+  color: #ffffff;
 }
 
-.role-badge[data-role='admin'] {
-  background: #0e7490;
+.account-meta span {
+  opacity: 0.8;
 }
 
 .btn-signout {
   min-height: 40px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.38);
   background: transparent;
   color: #ffffff;
   font-size: 0.88rem;
@@ -941,130 +971,140 @@ h1 {
   background: rgba(255, 255, 255, 0.12);
 }
 
+/* Page */
 .content {
   width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 18px 16px 36px;
+  max-width: 1280px;
+  padding: 28px 32px 48px;
   display: grid;
-  gap: 16px;
+  gap: 18px;
   align-content: start;
 }
 
-.status-strip {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 10px 16px;
-}
-
-.status-line {
+.page-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  font-size: 0.86rem;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.85rem;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.page-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.count-pill {
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: var(--status-active-bg);
+  color: var(--status-active);
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.85rem;
   color: var(--ink-muted);
 }
 
-.dot {
-  width: 9px;
-  height: 9px;
-  flex-shrink: 0;
+.live-dot {
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
-  background: var(--ink-muted);
-}
-
-.dot[data-ready='true'] {
   background: var(--status-active);
 }
 
-.dot[data-error='true'] {
-  background: var(--status-error);
+.session-state {
+  max-width: 520px;
+  padding: 28px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.session-state h1 {
+  font-size: 1.4rem;
+}
+
+.session-state p {
+  margin: 0;
+  color: var(--ink-muted);
 }
 
 .workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
-  gap: 18px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
-@media (max-width: 880px) {
-  .workspace-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.panel {
+/* A sheet is a page of the record book: white, ruled, with a double rule under its heading. */
+.sheet {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
-  padding: 20px;
 }
 
-.panel-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.panel-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.sheet-head {
+  padding: 16px 20px 12px;
+  border-bottom: 3px double color-mix(in srgb, var(--rule-blue) 45%, white);
 }
 
 h2 {
   margin: 0;
-  font-size: 1.2rem;
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .panel-copy {
-  margin: 6px 0 16px;
-  font-size: 0.9rem;
+  margin: 4px 0 0;
+  font-size: 0.88rem;
   color: var(--ink-muted);
+  max-width: 48ch;
 }
 
-.count-pill {
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.panel-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.live-hint {
-  font-size: 0.8rem;
-  color: var(--ink-muted);
+.active-panel > .alert {
+  margin: 14px 20px 0;
 }
 
 .btn-ghost,
 .btn-retry {
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 38px;
+  padding: 6px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  background: var(--bg-subtle);
+  background: var(--bg-surface);
   color: var(--ink-primary);
-  font-size: 0.85rem;
+  font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
 }
 
-.btn-retry {
-  margin-left: auto;
+.btn-ghost:hover:not(:disabled),
+.btn-retry:hover:not(:disabled) {
+  background: var(--bg-subtle);
 }
 
 .btn-ghost:disabled,
@@ -1074,11 +1114,8 @@ h2 {
 }
 
 .empty-state {
-  padding: 28px 16px;
+  padding: 40px 20px;
   text-align: center;
-  background: var(--bg-canvas);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
 }
 
 .empty-state p {
@@ -1091,46 +1128,89 @@ h2 {
   color: var(--ink-muted);
 }
 
-.active-list {
+/* Roster: one ruled line per visitor, check-in time in the red margin column. */
+.roster {
+  --margin-col: 96px;
   margin: 0;
   padding: 0;
   list-style: none;
-  display: grid;
-  gap: 12px;
+  background: linear-gradient(
+    to right,
+    transparent calc(var(--margin-col) - 2px),
+    color-mix(in srgb, var(--margin-red) 60%, white) calc(var(--margin-col) - 2px),
+    color-mix(in srgb, var(--margin-red) 60%, white) var(--margin-col),
+    transparent var(--margin-col)
+  );
 }
 
-.visit-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-canvas);
-  padding: 14px 16px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 14px;
+.roster-row {
+  display: grid;
+  grid-template-columns: var(--margin-col) minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: start;
+  padding: 14px 20px 14px 0;
+  border-bottom: 1px solid var(--rule-line);
+}
+
+.roster-row:last-child {
+  border-bottom: 0;
+}
+
+.roster-time {
+  padding: 2px 12px 0 12px;
+  text-align: right;
+  font-weight: 600;
+  font-size: 0.92rem;
 }
 
 .visit-main {
-  flex: 1 1 280px;
-  display: grid;
-  gap: 10px;
+  min-width: 0;
 }
 
 .visit-title-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
 }
 
 .visit-name {
-  font-size: 1.05rem;
+  font-size: 1.06rem;
+}
+
+.visit-purpose {
+  margin: 3px 0 0;
+  font-size: 0.92rem;
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+
+.visit-details {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  font-size: 0.84rem;
+}
+
+.visit-details div {
+  display: flex;
+  gap: 6px;
+}
+
+.visit-details dt {
+  color: var(--ink-muted);
+}
+
+.visit-details dd {
+  margin: 0;
 }
 
 .badge {
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 1px 7px;
+  border-radius: 4px;
   font-size: 0.74rem;
   font-weight: 700;
   background: var(--bg-subtle);
@@ -1138,8 +1218,8 @@ h2 {
 }
 
 .badge[data-method='qr'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: color-mix(in srgb, var(--rule-blue) 12%, white);
+  color: var(--rule-blue);
 }
 
 .badge-child {
@@ -1147,38 +1227,26 @@ h2 {
   color: var(--status-warn);
 }
 
-.visit-details {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 8px 14px;
-}
-
-.visit-details dt {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ink-muted);
-}
-
-.visit-details dd {
-  margin: 1px 0 0;
-  font-size: 0.88rem;
-}
-
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
+.visit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  align-self: center;
+}
+
 .btn-checkout {
-  min-height: 44px;
-  padding: 10px 14px;
+  min-height: 40px;
+  padding: 8px 14px;
   border-radius: var(--radius-sm);
   border: 1.5px solid var(--ink-primary);
   background: var(--bg-surface);
   color: var(--ink-primary);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -1194,8 +1262,13 @@ h2 {
   cursor: not-allowed;
 }
 
-/* Manual Check-in Form */
+/* Manual check-in */
+.manual-panel > .alert-inline {
+  margin: 14px 20px 0;
+}
+
 .manual-form {
+  padding: 16px 20px 20px;
   display: grid;
   gap: 16px;
 }
@@ -1204,6 +1277,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-subtle);
@@ -1259,9 +1333,9 @@ select {
 
 input:focus,
 select:focus {
-  border-color: var(--accent);
+  border-color: var(--rule-blue);
   outline: none;
-  box-shadow: 0 0 0 3px rgba(14, 116, 144, 0.2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--rule-blue) 22%, transparent);
 }
 
 input[aria-invalid='true'],
@@ -1276,10 +1350,11 @@ select[aria-invalid='true'] {
 }
 
 .link-btn {
+  margin-left: 4px;
   border: 0;
   padding: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--rule-blue);
   font-weight: 600;
   text-decoration: underline;
   cursor: pointer;
@@ -1309,21 +1384,26 @@ select[aria-invalid='true'] {
   font-size: 0.86rem;
   font-weight: 500;
   line-height: 1.25;
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-sm);
   cursor: pointer;
   user-select: none;
 }
 
+.choice-tile:hover {
+  border-color: var(--ink-muted);
+}
+
 .choice-tile.selected {
   background: var(--accent-soft);
   border-color: var(--accent);
+  color: var(--spine-deep);
   font-weight: 700;
 }
 
 .choice-tile:has(input:focus-visible) {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--rule-blue);
   outline-offset: 2px;
 }
 
@@ -1374,7 +1454,6 @@ select[aria-invalid='true'] {
 }
 
 .alert-inline {
-  margin-bottom: 14px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1392,50 +1471,103 @@ select[aria-invalid='true'] {
   background: var(--status-active-bg);
 }
 
-.admin-note {
-  margin: 0;
-  font-size: 0.86rem;
-  color: var(--ink-muted);
+@media (max-width: 1080px) {
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
-.workspace-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* Small screens: the spine folds into a top bar with a scrolling section row. */
+@media (max-width: 820px) {
+  .staff-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .spine {
+    min-width: 0;
+    z-index: 10;
+    height: auto;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 10px 12px;
+    padding: 10px 16px 0;
+    box-shadow: inset 0 -4px 0 var(--spine-deep);
+  }
+
+  .spine-brand {
+    flex: 1;
+    padding: 0;
+  }
+
+  .account-bar {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .account-meta {
+    display: none;
+  }
+
+  .spine-nav {
+    order: 3;
+    flex-basis: 100%;
+    display: flex;
+    gap: 2px;
+    margin: 0 -16px;
+    padding: 0 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rail-link,
+  .rail-link.active {
+    margin: 0;
+    padding-right: 12px;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+
+  .content {
+    padding: 20px 16px 40px;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+  }
 }
 
-.tab-btn {
-  min-height: 42px;
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
-  border: 1.5px solid var(--border);
-  background: var(--bg-surface);
-  color: var(--ink-muted);
-  font-size: 0.92rem;
-  font-weight: 700;
-  cursor: pointer;
-}
+@media (max-width: 600px) {
+  .roster {
+    --margin-col: 74px;
+  }
 
-.tab-btn.active {
-  background: var(--ink-primary);
-  border-color: var(--ink-primary);
-  color: #ffffff;
-}
+  .roster-row {
+    grid-template-columns: var(--margin-col) minmax(0, 1fr);
+    row-gap: 10px;
+    padding-right: 16px;
+  }
 
-.visit-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+  .roster-time {
+    padding: 2px 8px 0 4px;
+    font-size: 0.84rem;
+  }
+
+  .visit-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
 }
 
 @media print {
-  .topbar,
-  .status-strip,
-  .workspace-tabs,
-  .admin-note,
+  .spine,
+  .page-head-meta,
   .alert {
     display: none !important;
+  }
+
+  .staff-shell {
+    display: block;
   }
 
   .content {

@@ -39,7 +39,7 @@ const router = createRouter({
       meta: { guestOnly: true },
     },
     {
-      path: '/staff',
+      path: '/staff/:section(gate|today|logbook|reports|admin)?',
       name: 'staff-dashboard',
       component: StaffDashboardView,
       meta: { requiresAuth: true },

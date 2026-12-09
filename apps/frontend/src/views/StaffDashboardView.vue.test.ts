@@ -73,18 +73,22 @@ function jsonResponse(body: unknown, status = 200): Response {
   })
 }
 
-async function mountDashboard(user: StaffUser = guardUser) {
+async function mountDashboard(user: StaffUser = guardUser, path = '/staff') {
   const pinia = createPinia()
   setActivePinia(pinia)
 
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/staff', name: 'staff-dashboard', component: StaffDashboardView },
+      {
+        path: '/staff/:section(gate|today|logbook|reports|admin)?',
+        name: 'staff-dashboard',
+        component: StaffDashboardView,
+      },
       { path: '/login', name: 'login', component: { template: '<div>Login</div>' } },
     ],
   })
-  await router.push('/staff')
+  await router.push(path)
   await router.isReady()
 
   const auth = useAuthStore(pinia)
@@ -120,12 +124,30 @@ describe('StaffDashboardView', () => {
 
     const { wrapper } = await mountDashboard()
 
-    expect(wrapper.text()).toContain('Signed-in staff session active')
+    expect(wrapper.find('.page-head h1').text()).toBe('Gate desk')
     expect(wrapper.text()).toContain('Elena Cruz')
-    expect(wrapper.text()).toContain('Child · Accompanied by Elena Cruz')
+    expect(wrapper.text()).toContain('Child with Elena Cruz')
     expect(wrapper.text()).toContain('2 inside')
     expect(wrapper.find('.account-bar').exists()).toBe(true)
     expect(wrapper.find('.btn-retry').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('falls back to the gate desk when a guard opens an admin-only section URL', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ user: guardUser }))
+      .mockResolvedValueOnce(jsonResponse(sampleOptions))
+      .mockResolvedValueOnce(jsonResponse({ visits: [] }))
+
+    const { wrapper } = await mountDashboard(guardUser, '/staff/admin')
+
+    expect(wrapper.find('.page-head h1').text()).toBe('Gate desk')
+    expect(wrapper.findAll('.rail-link').map((link) => link.find('span').text())).toEqual([
+      'Gate desk',
+      'Today',
+      'Logbook',
+    ])
+    expect(wrapper.find('.rail-link[aria-current="page"]').text()).toContain('Gate desk')
     wrapper.unmount()
   })
 
@@ -157,7 +179,7 @@ describe('StaffDashboardView', () => {
     await retryButton.trigger('click')
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Signed-in staff session active')
+    expect(wrapper.find('.page-head h1').text()).toBe('Gate desk')
     expect(wrapper.find('.btn-retry').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -442,7 +464,7 @@ describe('StaffDashboardView', () => {
 
     const { wrapper } = await mountDashboard()
 
-    const tabs = wrapper.findAll('.tab-btn')
+    const tabs = wrapper.findAll('.rail-link')
     expect(tabs).toHaveLength(3)
 
     // Switch to Dashboard tab.
@@ -562,7 +584,7 @@ describe('StaffDashboardView', () => {
     await wrapper.find('.btn-close').trigger('click')
 
     // Switch to Logbook tab and trigger date validation error.
-    await wrapper.findAll('.tab-btn')[2]!.trigger('click')
+    await wrapper.findAll('.rail-link')[2]!.trigger('click')
     await flushPromises()
     await wrapper.find('#logDateFrom').setValue('2026-11-30')
     await wrapper.find('#logDateTo').setValue('2026-11-01')
@@ -804,7 +826,7 @@ describe('StaffDashboardView', () => {
     try {
       const { wrapper } = await mountDashboard(adminUser)
 
-      const mainTabs = wrapper.findAll('.tab-btn')
+      const mainTabs = wrapper.findAll('.rail-link')
       expect(mainTabs).toHaveLength(5)
       await mainTabs[4]!.trigger('click')
       await flushPromises()
@@ -1053,7 +1075,7 @@ describe('StaffDashboardView', () => {
     )
     await wrapper.find('.btn-close').trigger('click')
 
-    const mainTabs = wrapper.findAll('.tab-btn')
+    const mainTabs = wrapper.findAll('.rail-link')
     await mainTabs[4]!.trigger('click')
     await flushPromises()
     const adminSubtabs = wrapper.findAll('.subtab-btn')
@@ -1194,10 +1216,10 @@ describe('StaffDashboardView', () => {
     try {
       const { wrapper } = await mountDashboard(adminUser)
 
-      const mainTabs = wrapper.findAll('.tab-btn')
-      expect(mainTabs.map((b) => b.text())).toEqual([
+      const mainTabs = wrapper.findAll('.rail-link')
+      expect(mainTabs.map((b) => b.find('span').text())).toEqual([
         'Gate desk',
-        'Dashboard',
+        'Today',
         'Logbook',
         'Reports',
         'Admin',
@@ -1345,7 +1367,7 @@ describe('StaffDashboardView', () => {
     })
 
     const { wrapper, router } = await mountDashboard(adminUser)
-    await wrapper.findAll('.tab-btn')[3]!.trigger('click')
+    await wrapper.findAll('.rail-link')[3]!.trigger('click')
     await flushPromises()
 
     // Apply filters.
