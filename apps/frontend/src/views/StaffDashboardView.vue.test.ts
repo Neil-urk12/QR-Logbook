@@ -1246,6 +1246,7 @@ describe('StaffDashboardView', () => {
       expect(wrapper.text()).not.toContain('Anonymized visitor')
 
       const exportButtons = wrapper.findAll('.export-actions button')
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
       await exportButtons[0]!.trigger('click')
       await flushPromises()
 
@@ -1254,6 +1255,10 @@ describe('StaffDashboardView', () => {
       expect(csvUrl).toContain('dateFrom=2026-11-28')
       expect(createUrlSpy).toHaveBeenCalledTimes(1)
       expect(anchorClickSpy).toHaveBeenCalledTimes(1)
+      // The object URL outlives the click so the browser can start the download.
+      expect(revokeUrlSpy).not.toHaveBeenCalled()
+      vi.runAllTimers()
+      vi.useRealTimers()
       expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-report')
       expect(wrapper.text()).toContain(
         'CSV export reached the 5,000-row limit; narrow your filters to export older records.',
@@ -1264,6 +1269,7 @@ describe('StaffDashboardView', () => {
 
       wrapper.unmount()
     } finally {
+      vi.useRealTimers()
       window.print = originalPrint
       URL.createObjectURL = originalCreateObjectURL
       URL.revokeObjectURL = originalRevokeObjectURL

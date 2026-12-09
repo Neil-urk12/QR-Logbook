@@ -431,6 +431,34 @@ describe("admin tools API (FR-24 to FR-28)", () => {
     );
     expect(invalidTimes.status).toBe(400);
 
+    // Reject future times: a future check-in would block every check-out until it arrives.
+    const future = new Date(Date.now() + 60 * 60_000).toISOString();
+    for (const times of [
+      { checkedInAt: future, checkedOutAt: null },
+      { checkedInAt: "2026-11-30T01:00:00.000Z", checkedOutAt: future },
+    ]) {
+      const futureRes = await app.request(
+        `/api/admin/visits/${child!.id}`,
+        {
+          method: "PATCH",
+          headers: { Cookie: adminCookie, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullName: "Linked Child",
+            contactNumber: "09171112233",
+            purpose: "payment",
+            destinations: [{ destinationId: registrar!.id }],
+            ...times,
+          }),
+        },
+        ctx.env,
+      );
+      expect(futureRes.status).toBe(400);
+      const futureBody = (await futureRes.json()) as { fieldErrors: Record<string, string> };
+      expect(futureBody.fieldErrors[times.checkedOutAt ? "checkedOutAt" : "checkedInAt"]).toMatch(
+        /cannot be in the future/,
+      );
+    }
+
     // Valid edit keeping existing inactive destination + adding Cashier and setting checkout time.
     const editRes = await app.request(
       `/api/admin/visits/${guardian!.id}`,

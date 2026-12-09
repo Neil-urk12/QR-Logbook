@@ -254,7 +254,8 @@ export async function downloadAdminReportCsv(
     link.click()
     link.remove()
   } finally {
-    URL.revokeObjectURL(objectUrl)
+    // Revoking synchronously after click() can cancel the download in Firefox and Safari.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000)
   }
 
   return { truncated, rowLimit }

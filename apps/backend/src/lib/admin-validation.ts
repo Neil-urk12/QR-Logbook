@@ -137,6 +137,8 @@ export const adminUpdateVisitSchema = z
   })
   .superRefine((data, ctx) => {
     validateOtherPurpose(data, ctx);
+    // A future check-in makes every check-out path fail with INVALID_TIME until that moment.
+    const nowMs = Date.now();
 
     const inDate = parseIsoTimestamp(data.checkedInAt);
     if (!inDate) {
@@ -144,6 +146,12 @@ export const adminUpdateVisitSchema = z
         code: "custom",
         path: ["checkedInAt"],
         message: "Enter a valid check-in date and time.",
+      });
+    } else if (inDate.getTime() > nowMs) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["checkedInAt"],
+        message: "Check-in time cannot be in the future.",
       });
     }
 
@@ -154,6 +162,12 @@ export const adminUpdateVisitSchema = z
           code: "custom",
           path: ["checkedOutAt"],
           message: "Enter a valid check-out date and time.",
+        });
+      } else if (outDate.getTime() > nowMs) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["checkedOutAt"],
+          message: "Check-out time cannot be in the future.",
         });
       } else if (inDate && outDate.getTime() < inDate.getTime()) {
         ctx.addIssue({

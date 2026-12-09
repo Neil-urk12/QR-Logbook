@@ -1,4 +1,7 @@
 const STORAGE_KEY = 'visitor_logbook.checkout_tokens'
+// Matches the backend's .max(50) on checkoutTokens: a longer list fails every request,
+// so stale tokens could never be pruned. Keep the newest (last-appended) ones.
+const MAX_TOKENS = 50
 
 function readTokens(): string[] {
   try {
@@ -6,7 +9,9 @@ function readTokens(): string[] {
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter((item): item is string => typeof item === 'string' && item.length > 0)
+    return parsed
+      .filter((item): item is string => typeof item === 'string' && item.length > 0)
+      .slice(-MAX_TOKENS)
   } catch {
     return []
   }
@@ -14,7 +19,7 @@ function readTokens(): string[] {
 
 function writeTokens(tokens: string[]) {
   try {
-    const unique = Array.from(new Set(tokens))
+    const unique = Array.from(new Set(tokens)).slice(-MAX_TOKENS)
     if (unique.length === 0) {
       window.localStorage.removeItem(STORAGE_KEY)
     } else {

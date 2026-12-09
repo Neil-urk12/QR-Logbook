@@ -261,7 +261,15 @@ async function handleCheckOutAndRegisterAgain(visit: RememberedActiveVisit) {
     }
     if (error instanceof ApiError && error.status === 409) {
       forgetCheckoutToken(visit.checkoutToken)
-      await refreshRememberedVisits(entranceCode.value)
+      try {
+        await refreshRememberedVisits(entranceCode.value)
+      } catch (refreshError) {
+        if (refreshError instanceof ApiError && refreshError.code === 'INVALID_ENTRANCE_CODE') {
+          pageStatus.value = 'invalid-code'
+          gateErrorMessage.value = refreshError.message
+          return
+        }
+      }
       noticeMessage.value = `${visit.fullName} was already checked out.`
       return
     }
