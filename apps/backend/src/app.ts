@@ -16,6 +16,8 @@ app.onError((error, c) => {
       message: "unhandled api error",
       path: c.req.path,
       error: error instanceof Error ? error.message : String(error),
+      // Drizzle wraps driver errors; the real reason lives in `cause`.
+      cause: error instanceof Error && error.cause ? String(error.cause) : undefined,
     }),
   );
   return c.json({ error: "Internal server error" }, 500);
