@@ -437,8 +437,8 @@ async function handleVisitMutated(message: string) {
           :aria-current="activeTab === item.section ? 'page' : undefined"
         >
           <span>{{ item.label }}</span>
-          <span v-if="item.section === 'gate'" class="rail-count" aria-label="visitors inside">
-            {{ activeVisits.length }}
+          <span v-if="item.section === 'gate'" class="rail-count">
+            {{ activeVisits.length }}<span class="sr-only"> visitors inside</span>
           </span>
         </RouterLink>
       </nav>
